@@ -29,16 +29,22 @@ async function pegarJSON(url) {
   }
   const tarefa = filaOpenF1.then(async () => {
     let ultimoErro = null;
+      let esperaRetry = 1200;
     for (let tentativa = 0; tentativa < 3; tentativa++) {
       try {
         const r = await fetch(url);
         if (r.ok) return r.json();
         ultimoErro = new Error("HTTP " + r.status);
+          // limite gratuito: cerca de 30 pedidos por minuto.
+          // Se a fonte recusar (429), espera mais para tentar de novo.
+          esperaRetry = r.status === 429 ? 6000 * (tentativa + 1) : 1200 * (tentativa + 1);
         if (r.status !== 429 && r.status < 500) break;
       } catch (e) {
         ultimoErro = e;
       }
-      await esperar(1200 * (tentativa + 1));
+      // limite gratuito da OpenF1: cerca de 30 pedidos por minuto.
+        // Se ela recusar (429), espera mais antes de tentar de novo.
+        await esperar(r && r.status === 429 ? 6000 * (tentativa + 1) : 1200 * (tentativa + 1));
     }
     throw ultimoErro || new Error("fonte indisponível");
   });
@@ -164,7 +170,8 @@ let pontosPista = [];     // contorno da pista desenhado dos pontos de posição
 let replay = null;        // {quadros, indice, timer}
 let janelaFim = null;     // fim real dos dados (date_end é só o horário programado)
 let janelaInicio = null;  // 2 minutos de corrida perto do fim real
-let ordemNumeros = [];    // números dos pilotos na ordem da sessão (líder primeiro)
+let ordemNumeros = [];
+let telemetriaTodos = null; // promessa com a telemetria de todos, num pedido só
 
 let carregandoAoVivo = false;
 
@@ -250,20 +257,38 @@ async function carregarOrdem() {
   });
 }
 
+/* Um pedido só traz a telemetria de todos os pilotos na janela.
+   Antes era um pedido por piloto, mais 22 pedidos do mapa: a fonte
+   gratuita recusava por excesso e a telemetria falhava para todos.
+   Com os dados guardados, tocar em qualquer piloto abre na hora. */
+function carregarTelemetriaTodos() {
+  if (!telemetriaTodos) {
+    const fim = janelaFim || new Date(sessao.date_end);
+    const inicio = janelaInicio || new Date(fim.getTime() - 2 * 60000);
+    const url = OPENF1 + "/car_data?session_key=" + sessao.session_key +
+      "&date%3E" + inicio.toISOString() + "&date%3C" + fim.toISOString();
+    telemetriaTodos = pegarJSON(url).then((dados) => {
+      const porPiloto = {};
+      for (const x of dados) (porPiloto[x.driver_number] ||= []).push(x);
+      return porPiloto;
+    }).catch((err) => {
+      telemetriaTodos = null; // permite o botão Tentar de novo buscar outra vez
+      throw err;
+    });
+  }
+  return telemetriaTodos;
+}
+
 async function buscarTelemetria(numero) {
-  const fim = janelaFim || new Date(sessao.date_end);
-  const inicio = janelaInicio || new Date(fim.getTime() - 2 * 60000);
-  const url = OPENF1 + "/car_data?session_key=" + sessao.session_key +
-    "&driver_number=" + numero +
-    "&date%3E" + inicio.toISOString() + "&date%3C" + fim.toISOString();
   try {
-    const dados = await pegarJSON(url);
+    const porPiloto = await carregarTelemetriaTodos();
+    const dados = porPiloto[numero] || [];
     if (!dados.length) return null;
     const velMax = Math.max(...dados.map((x) => x.speed || 0));
     if (velMax === 0) return null; // carro parado nesta janela
     return { dados, velMax };
   } catch (err) {
-    return null; // sem dados deste piloto nesta janela
+    return null;
   }
 }
 
@@ -319,15 +344,14 @@ async function carregarPista() {
   try {
     const fim = janelaFim || new Date(sessao.date_end);
     const inicio = janelaInicio || new Date(fim.getTime() - 2 * 60000);
-    const numeros = Object.keys(pilotosSessao).slice(0, 22);
-    const buscas = numeros.map((n) =>
-      pegarJSON(OPENF1 + "/location?session_key=" + sessao.session_key +
-        "&driver_number=" + n +
-        "&date%3E" + inicio.toISOString() + "&date%3C" + fim.toISOString())
-        .then((pts) => ({ numero: Number(n), pts }))
-        .catch(() => ({ numero: Number(n), pts: [] }))
-    );
-    const resultados = await Promise.all(buscas);
+    // um pedido só traz a localização de todos os carros
+    const todosPontos = await pegarJSON(
+      OPENF1 + "/location?session_key=" + sessao.session_key +
+      "&date%3E" + inicio.toISOString() + "&date%3C" + fim.toISOString());
+    const porPiloto = {};
+    for (const pt of todosPontos) (porPiloto[pt.driver_number] ||= []).push(pt);
+    const resultados = Object.entries(porPiloto)
+      .map(([numero, pts]) => ({ numero: Number(numero), pts }));
     const comDados = resultados.filter((r) => r.pts.length > 10);
     if (!comDados.length) throw new Error("sem localização");
 
