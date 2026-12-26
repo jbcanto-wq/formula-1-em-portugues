@@ -91,3 +91,10 @@ canvas#pista {
 .erro { color: #ff8a80; }
 
 footer { color: var(--suave); font-size: 17px; margin-top: 32px; }
+
+tr.selecionado td { background: rgba(255, 210, 63, 0.30); outline: 2px solid var(--destaque); font-weight: 800; }
+.tele-nome { font-size: 32px; font-weight: 800; margin: 4px 0; color: var(--destaque); }
+.tele-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.tele-grade div { background: #12181f; border: 1px solid var(--borda); border-radius: 12px; padding: 12px; }
+.tele-grade span { display: block; color: var(--suave); font-size: 17px; }
+.tele-grade strong { font-size: 28px; }

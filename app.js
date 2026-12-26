@@ -44,7 +44,7 @@ async function pegarJSON(url) {
       }
       // limite gratuito da OpenF1: cerca de 30 pedidos por minuto.
         // Se ela recusar (429), espera mais antes de tentar de novo.
-        await esperar(r && r.status === 429 ? 6000 * (tentativa + 1) : 1200 * (tentativa + 1));
+        await esperar(esperaRetry);
     }
     throw ultimoErro || new Error("fonte indisponível");
   });
@@ -253,7 +253,7 @@ async function carregarOrdem() {
   }
   $("ordem").innerHTML = html + "</table>";
   document.querySelectorAll("#ordem tr.clicavel").forEach((tr) => {
-    tr.addEventListener("click", () => mostrarTelemetria(Number(tr.dataset.numero)));
+    tr.addEventListener("click", () => mostrarTelemetria(Number(tr.dataset.numero), true));
   });
 }
 
@@ -292,48 +292,72 @@ async function buscarTelemetria(numero) {
   }
 }
 
+function marcarSelecionado(numero) {
+  document.querySelectorAll("#ordem tr.clicavel").forEach((tr) => {
+    const sel = Number(tr.dataset.numero) === numero;
+    tr.classList.toggle("selecionado", sel);
+    tr.setAttribute("aria-selected", sel ? "true" : "false");
+  });
+}
+
 function desenharTelemetria(numero, resultado, aviso) {
   const d = pilotosSessao[numero] || {};
+  marcarSelecionado(numero);
+  const nome = d.full_name || ("Piloto " + numero);
+  if (!resultado) {
+    $("telemetria").innerHTML =
+      '<p class="tele-nome">' + esc(nome) + "</p>" +
+      "<p>" + esc(d.team_name || "") + "</p>" +
+      '<p class="erro">Este piloto estava parado ou sem telemetria nos minutos finais da sessão.</p>' +
+      "<p>Toque em outro nome da lista para ver a telemetria dele.</p>";
+    return;
+  }
   const dados = resultado.dados;
   const rpmMax = Math.max(...dados.map((x) => x.rpm || 0));
   const marchaMax = Math.max(...dados.map((x) => x.n_gear || 0));
   const ultimo = dados[dados.length - 1];
   $("telemetria").innerHTML =
     (aviso ? "<p>" + esc(aviso) + "</p>" : "") +
-    "<h3>" + esc(d.full_name || numero) + " (" + esc(d.team_name || "") + ")</h3>" +
-    "<p>Nos 2 minutos finais da sessão:</p>" +
-    "<p>🚀 Velocidade máxima: <strong>" + resultado.velMax + " km/h</strong></p>" +
-    "<p>🔧 Giro máximo do motor: <strong>" + rpmMax.toLocaleString("pt-BR") + " rpm</strong></p>" +
-    "<p>⚙️ Marcha mais alta: <strong>" + marchaMax + "</strong></p>" +
-    "<p>Última leitura: " + esc(ultimo.speed) + " km/h, marcha " + esc(ultimo.n_gear) +
-    ", acelerador " + esc(ultimo.throttle) + "%, freio " + (ultimo.brake ? "acionado" : "solto") + ".</p>";
+    '<p class="tele-nome">' + esc(nome) + "</p>" +
+    "<p>" + esc(d.team_name || "") + " · telemetria só dele, nos 2 minutos finais:</p>" +
+    '<div class="tele-grade">' +
+    "<div><span>Velocidade máxima</span><strong>" + resultado.velMax + " km/h</strong></div>" +
+    "<div><span>Giro máximo</span><strong>" + rpmMax.toLocaleString("pt-BR") + " rpm</strong></div>" +
+    "<div><span>Marcha mais alta</span><strong>" + marchaMax + "</strong></div>" +
+    "<div><span>Última velocidade</span><strong>" + esc(ultimo.speed) + " km/h</strong></div>" +
+    "<div><span>Marcha</span><strong>" + esc(ultimo.n_gear) + "</strong></div>" +
+    "<div><span>Acelerador</span><strong>" + esc(ultimo.throttle) + "%</strong></div>" +
+    "<div><span>Freio</span><strong>" + (ultimo.brake ? "acionado" : "solto") + "</strong></div>" +
+    "</div>";
 }
 
-async function mostrarTelemetria(numero) {
+async function mostrarTelemetria(numero, manual) {
   const escolhido = pilotosSessao[numero] || {};
+  marcarSelecionado(numero);
   $("telemetria").innerHTML = "<p>Carregando telemetria de " + esc(escolhido.full_name || numero) + "…</p>";
-  /* Se o piloto escolhido (no começo, o Bortoleto) estava parado ou
-     sem dados nesta janela, mostra automaticamente o primeiro piloto
-     com telemetria válida, começando pelo líder. Assim a tela nunca
-     fica em "indisponível" havendo dado de alguém. */
-  const candidatos = [numero, ...ordemNumeros.filter((n) => n !== numero)];
-  for (const candidato of candidatos) {
-    const resultado = await buscarTelemetria(candidato);
-    if (!resultado) continue;
-    let aviso = "";
-    if (candidato !== numero) {
-      const nomeEscolhido = escolhido.full_name || "O piloto escolhido";
-      aviso = nomeEscolhido + " estava parado ou sem telemetria nos minutos finais. " +
-        "Mostrando outro piloto. Toque em outro nome da lista para trocar.";
-    }
-    desenharTelemetria(candidato, resultado, aviso);
+  if (manual) $("telemetria").scrollIntoView({ behavior: "smooth", block: "center" });
+  const resultado = await buscarTelemetria(numero);
+  if (resultado || manual) {
+    // Toque manual respeita a escolha, mesmo se o piloto estava parado.
+    desenharTelemetria(numero, resultado, "");
+    return;
+  }
+  /* Só na abertura: se o brasileiro estava parado, mostra o primeiro
+     piloto com telemetria válida, começando pelo líder. */
+  for (const candidato of ordemNumeros.filter((n) => n !== numero)) {
+    const r = await buscarTelemetria(candidato);
+    if (!r) continue;
+    const aviso = (escolhido.full_name || "O piloto escolhido") +
+      " estava parado ou sem telemetria nos minutos finais. Mostrando outro piloto. " +
+      "Toque em qualquer nome da lista para ver a telemetria dele.";
+    desenharTelemetria(candidato, r, aviso);
     return;
   }
   $("telemetria").innerHTML =
-    '<p class="erro">Piloto indisponível: nenhum piloto tem telemetria nesta sessão agora.</p>' +
+    '<p class="erro">Nenhum piloto tem telemetria nesta sessão agora.</p>' +
     '<p><button id="btn-tentar-telemetria">Tentar de novo</button></p>';
   const btn = $("btn-tentar-telemetria");
-  if (btn) btn.addEventListener("click", () => mostrarTelemetria(numero));
+  if (btn) btn.addEventListener("click", () => mostrarTelemetria(numero, manual));
 }
 
 /* Desenha a pista a partir dos pontos de localização de um piloto
