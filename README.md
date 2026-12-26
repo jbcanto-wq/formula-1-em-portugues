@@ -1,5 +1,7 @@
 # Fórmula 1 em Português 🏎️🇧🇷
 
+👉 **Abrir o aplicativo: https://jbcanto-wq.github.io/formula-1-em-portugues/**
+
 Aplicativo de fã, em português brasileiro e com letra grande, para acompanhar
 a Fórmula 1 sem complicação.
 
