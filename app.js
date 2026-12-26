@@ -164,6 +164,7 @@ let pontosPista = [];     // contorno da pista desenhado dos pontos de posição
 let replay = null;        // {quadros, indice, timer}
 let janelaFim = null;     // fim real dos dados (date_end é só o horário programado)
 let janelaInicio = null;  // 2 minutos de corrida perto do fim real
+let ordemNumeros = [];    // números dos pilotos na ordem da sessão (líder primeiro)
 
 let carregandoAoVivo = false;
 
@@ -190,7 +191,9 @@ async function carregarAoVivo() {
     await carregarOrdem();
     // telemetria do brasileiro já aberta, sem precisar tocar
     const bor = Object.values(pilotosSessao).find((d) => d.name_acronym === "BOR");
-    if (bor) mostrarTelemetria(bor.driver_number);
+    // espera a telemetria (com troca automática de piloto) antes do mapa,
+    // para os pedidos do mapa não entrarem na frente dela na fila
+    if (bor) await mostrarTelemetria(bor.driver_number);
     await carregarPista();
   } catch (err) {
     sessao = null; // permite tentar de novo tocando na aba
@@ -227,6 +230,7 @@ async function carregarOrdem() {
   for (const i of intervalos) gap[i.driver_number] = i;
 
   const ordem = Object.values(ultima).sort((a, b) => a.position - b.position);
+  ordemNumeros = ordem.map((p) => p.driver_number);
   let html = "<table><tr><th>Pos</th><th>Piloto</th><th>Equipe</th><th>Diferença</th></tr>";
   for (const p of ordem) {
     const d = pilotosSessao[p.driver_number] || {};
@@ -246,39 +250,65 @@ async function carregarOrdem() {
   });
 }
 
-async function mostrarTelemetria(numero) {
-  const d = pilotosSessao[numero] || {};
-  $("telemetria").innerHTML = "<p>Carregando telemetria de " + esc(d.full_name || numero) + "…</p>";
+async function buscarTelemetria(numero) {
+  const fim = janelaFim || new Date(sessao.date_end);
+  const inicio = janelaInicio || new Date(fim.getTime() - 2 * 60000);
+  const url = OPENF1 + "/car_data?session_key=" + sessao.session_key +
+    "&driver_number=" + numero +
+    "&date%3E" + inicio.toISOString() + "&date%3C" + fim.toISOString();
   try {
-    const fim = janelaFim || new Date(sessao.date_end);
-    const inicio = janelaInicio || new Date(fim.getTime() - 2 * 60000);
-    const url = OPENF1 + "/car_data?session_key=" + sessao.session_key +
-      "&driver_number=" + numero +
-      "&date%3E" + inicio.toISOString() + "&date%3C" + fim.toISOString();
     const dados = await pegarJSON(url);
-    if (!dados.length) throw new Error("vazio");
+    if (!dados.length) return null;
     const velMax = Math.max(...dados.map((x) => x.speed || 0));
-    const rpmMax = Math.max(...dados.map((x) => x.rpm || 0));
-    const marchaMax = Math.max(...dados.map((x) => x.n_gear || 0));
-    const ultimo = dados[dados.length - 1];
-    if (velMax === 0) {
-      $("telemetria").innerHTML =
-        "<h3>" + esc(d.full_name || numero) + " (" + esc(d.team_name || "") + ")</h3>" +
-        "<p>O carro estava parado nos minutos finais desta sessão. " +
-        "Toque em outro piloto da lista para ver a telemetria dele.</p>";
-      return;
-    }
-    $("telemetria").innerHTML =
-      "<h3>" + esc(d.full_name || numero) + " (" + esc(d.team_name || "") + ")</h3>" +
-      "<p>Nos 2 minutos finais da sessão:</p>" +
-      "<p>🚀 Velocidade máxima: <strong>" + velMax + " km/h</strong></p>" +
-      "<p>🔧 Giro máximo do motor: <strong>" + rpmMax.toLocaleString("pt-BR") + " rpm</strong></p>" +
-      "<p>⚙️ Marcha mais alta: <strong>" + marchaMax + "</strong></p>" +
-      "<p>Última leitura: " + esc(ultimo.speed) + " km/h, marcha " + esc(ultimo.n_gear) +
-      ", acelerador " + esc(ultimo.throttle) + "%, freio " + (ultimo.brake ? "acionado" : "solto") + ".</p>";
+    if (velMax === 0) return null; // carro parado nesta janela
+    return { dados, velMax };
   } catch (err) {
-    $("telemetria").innerHTML = '<p class="erro">Telemetria indisponível para este piloto nesta sessão.</p>';
+    return null; // sem dados deste piloto nesta janela
   }
+}
+
+function desenharTelemetria(numero, resultado, aviso) {
+  const d = pilotosSessao[numero] || {};
+  const dados = resultado.dados;
+  const rpmMax = Math.max(...dados.map((x) => x.rpm || 0));
+  const marchaMax = Math.max(...dados.map((x) => x.n_gear || 0));
+  const ultimo = dados[dados.length - 1];
+  $("telemetria").innerHTML =
+    (aviso ? "<p>" + esc(aviso) + "</p>" : "") +
+    "<h3>" + esc(d.full_name || numero) + " (" + esc(d.team_name || "") + ")</h3>" +
+    "<p>Nos 2 minutos finais da sessão:</p>" +
+    "<p>🚀 Velocidade máxima: <strong>" + resultado.velMax + " km/h</strong></p>" +
+    "<p>🔧 Giro máximo do motor: <strong>" + rpmMax.toLocaleString("pt-BR") + " rpm</strong></p>" +
+    "<p>⚙️ Marcha mais alta: <strong>" + marchaMax + "</strong></p>" +
+    "<p>Última leitura: " + esc(ultimo.speed) + " km/h, marcha " + esc(ultimo.n_gear) +
+    ", acelerador " + esc(ultimo.throttle) + "%, freio " + (ultimo.brake ? "acionado" : "solto") + ".</p>";
+}
+
+async function mostrarTelemetria(numero) {
+  const escolhido = pilotosSessao[numero] || {};
+  $("telemetria").innerHTML = "<p>Carregando telemetria de " + esc(escolhido.full_name || numero) + "…</p>";
+  /* Se o piloto escolhido (no começo, o Bortoleto) estava parado ou
+     sem dados nesta janela, mostra automaticamente o primeiro piloto
+     com telemetria válida, começando pelo líder. Assim a tela nunca
+     fica em "indisponível" havendo dado de alguém. */
+  const candidatos = [numero, ...ordemNumeros.filter((n) => n !== numero)];
+  for (const candidato of candidatos) {
+    const resultado = await buscarTelemetria(candidato);
+    if (!resultado) continue;
+    let aviso = "";
+    if (candidato !== numero) {
+      const nomeEscolhido = escolhido.full_name || "O piloto escolhido";
+      aviso = nomeEscolhido + " estava parado ou sem telemetria nos minutos finais. " +
+        "Mostrando outro piloto. Toque em outro nome da lista para trocar.";
+    }
+    desenharTelemetria(candidato, resultado, aviso);
+    return;
+  }
+  $("telemetria").innerHTML =
+    '<p class="erro">Piloto indisponível: nenhum piloto tem telemetria nesta sessão agora.</p>' +
+    '<p><button id="btn-tentar-telemetria">Tentar de novo</button></p>';
+  const btn = $("btn-tentar-telemetria");
+  if (btn) btn.addEventListener("click", () => mostrarTelemetria(numero));
 }
 
 /* Desenha a pista a partir dos pontos de localização de um piloto
