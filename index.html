@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fórmula 1 em Português</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <header>
@@ -45,6 +45,7 @@
 
   <section id="aba-aovivo" hidden>
     <div class="cartao" id="sessao-info"><p>Carregando a última sessão…</p></div>
+    <p class="sub" id="pista-info">O mapa da pista aparece aqui.</p>
     <canvas id="pista" width="700" height="520" aria-label="Desenho da pista com a posição dos carros"></canvas>
     <div class="botoes">
       <button id="btn-replay">▶ Repetir os minutos finais</button>
@@ -63,6 +64,20 @@
   <p>Fontes: <a href="https://openf1.org/">OpenF1</a> e <a href="https://api.jolpi.ca/">Jolpica</a>.</p>
 </footer>
 
-<script src="app.js"></script>
+<script>
+/* Troca de abas direto na página: funciona mesmo se o app.js falhar.
+   O app.js cuida só dos dados. */
+document.querySelectorAll("#abas button").forEach(function (b) {
+  b.addEventListener("click", function () {
+    document.querySelectorAll("#abas button").forEach(function (x) { x.classList.remove("ativo"); });
+    b.classList.add("ativo");
+    ["inicio", "pontos", "calendario", "aovivo"].forEach(function (nome) {
+      document.getElementById("aba-" + nome).hidden = nome !== b.dataset.aba;
+    });
+    if (b.dataset.aba === "aovivo" && window.carregarAoVivo) window.carregarAoVivo();
+  });
+});
+</script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

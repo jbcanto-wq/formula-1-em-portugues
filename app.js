@@ -14,10 +14,37 @@ const JOLPICA = "https://api.jolpi.ca/ergast/f1";
 
 const $ = (id) => document.getElementById(id);
 
+/* A OpenF1 gratuita aceita poucos pedidos por segundo.
+   Sem espaçar, ela derruba as conexões e a aba fica vazia.
+   Por isso os pedidos dela passam por uma fila, um de cada vez,
+   com nova tentativa se a fonte recusar. */
+let filaOpenF1 = Promise.resolve();
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+
 async function pegarJSON(url) {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error("HTTP " + r.status);
-  return r.json();
+  if (!url.startsWith(OPENF1)) {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
+  }
+  const tarefa = filaOpenF1.then(async () => {
+    let ultimoErro = null;
+    for (let tentativa = 0; tentativa < 3; tentativa++) {
+      try {
+        const r = await fetch(url);
+        if (r.ok) return r.json();
+        ultimoErro = new Error("HTTP " + r.status);
+        if (r.status !== 429 && r.status < 500) break;
+      } catch (e) {
+        ultimoErro = e;
+      }
+      await esperar(1200 * (tentativa + 1));
+    }
+    throw ultimoErro || new Error("fonte indisponível");
+  });
+  // próximo pedido só começa depois de uma pausa curta
+  filaOpenF1 = tarefa.then(() => esperar(450), () => esperar(450));
+  return tarefa;
 }
 
 function esc(t) {
@@ -26,17 +53,8 @@ function esc(t) {
   }[c]));
 }
 
-/* ---------- Abas ---------- */
-document.querySelectorAll("#abas button").forEach((b) => {
-  b.addEventListener("click", () => {
-    document.querySelectorAll("#abas button").forEach((x) => x.classList.remove("ativo"));
-    b.classList.add("ativo");
-    ["inicio", "pontos", "calendario", "aovivo"].forEach((nome) => {
-      $("aba-" + nome).hidden = nome !== b.dataset.aba;
-    });
-    if (b.dataset.aba === "aovivo") carregarAoVivo();
-  });
-});
+/* A troca de abas fica no index.html, para funcionar mesmo se
+   este arquivo falhar. Aqui só expomos o carregamento do Ao vivo. */
 
 /* ---------- Classificação e calendário (Jolpica) ---------- */
 let pilotos = [];
@@ -144,9 +162,16 @@ let sessao = null;
 let pilotosSessao = {};   // número -> dados do piloto
 let pontosPista = [];     // contorno da pista desenhado dos pontos de posição
 let replay = null;        // {quadros, indice, timer}
+let janelaFim = null;     // fim real dos dados (date_end é só o horário programado)
+let janelaInicio = null;  // 2 minutos de corrida perto do fim real
+
+let carregandoAoVivo = false;
 
 async function carregarAoVivo() {
-  if (sessao) return; // já carregou
+  if (sessao || carregandoAoVivo) return; // já carregou ou está carregando
+  carregandoAoVivo = true;
+  $("sessao-info").innerHTML = "<p>Carregando a última sessão…</p>";
+  $("ordem").innerHTML = "<p>Carregando posições…</p>";
   try {
     const sessoes = await pegarJSON(OPENF1 + "/sessions?session_key=latest");
     sessao = sessoes[0];
@@ -162,19 +187,39 @@ async function carregarAoVivo() {
     const lista = await pegarJSON(OPENF1 + "/drivers?session_key=" + sessao.session_key);
     for (const d of lista) pilotosSessao[d.driver_number] = d;
 
-    await Promise.all([carregarOrdem(), carregarPista()]);
+    await carregarOrdem();
+    // telemetria do brasileiro já aberta, sem precisar tocar
+    const bor = Object.values(pilotosSessao).find((d) => d.name_acronym === "BOR");
+    if (bor) mostrarTelemetria(bor.driver_number);
+    await carregarPista();
   } catch (err) {
+    sessao = null; // permite tentar de novo tocando na aba
     $("sessao-info").innerHTML =
       '<p class="erro">Não consegui carregar a sessão agora. ' +
-      "Se houver corrida acontecendo, o dado gratuito libera cerca de 30 minutos depois do fim.</p>";
+      "Se houver corrida acontecendo, o dado gratuito libera cerca de 30 minutos depois do fim.</p>" +
+      '<p><button id="btn-tentar">Tentar de novo</button></p>';
+    $("ordem").innerHTML = "<p>Sem posições por enquanto.</p>";
+    const btn = $("btn-tentar");
+    if (btn) btn.addEventListener("click", carregarAoVivo);
+  } finally {
+    carregandoAoVivo = false;
   }
 }
 
 async function carregarOrdem() {
-  const [posicoes, intervalos] = await Promise.all([
-    pegarJSON(OPENF1 + "/position?session_key=" + sessao.session_key),
-    pegarJSON(OPENF1 + "/intervals?session_key=" + sessao.session_key).catch(() => []),
-  ]);
+  const posicoes = await pegarJSON(OPENF1 + "/position?session_key=" + sessao.session_key);
+  /* O date_end da sessão é o horário programado, não o fim real:
+     em Abu Dhabi a corrida acabou 28 minutos antes. Sem ancorar no
+     último dado real, telemetria e mapa buscam uma janela vazia. */
+  const ultimoDado = posicoes.reduce(
+    (maior, p) => Math.max(maior, new Date(p.date).getTime()), 0);
+  const fimReal = ultimoDado ? new Date(ultimoDado) : new Date(sessao.date_end);
+  janelaFim = new Date(fimReal.getTime() - 3 * 60000);
+  janelaInicio = new Date(janelaFim.getTime() - 2 * 60000);
+  const intervalos = await pegarJSON(
+    OPENF1 + "/intervals?session_key=" + sessao.session_key +
+    "&date%3E" + new Date(fimReal.getTime() - 5 * 60000).toISOString()
+  ).catch(() => []);
   // última posição conhecida de cada piloto
   const ultima = {};
   for (const p of posicoes) ultima[p.driver_number] = p;
@@ -205,17 +250,24 @@ async function mostrarTelemetria(numero) {
   const d = pilotosSessao[numero] || {};
   $("telemetria").innerHTML = "<p>Carregando telemetria de " + esc(d.full_name || numero) + "…</p>";
   try {
-    const fim = new Date(sessao.date_end);
-    const inicio = new Date(fim.getTime() - 2 * 60000);
+    const fim = janelaFim || new Date(sessao.date_end);
+    const inicio = janelaInicio || new Date(fim.getTime() - 2 * 60000);
     const url = OPENF1 + "/car_data?session_key=" + sessao.session_key +
       "&driver_number=" + numero +
-      "&date>" + inicio.toISOString() + "&date<" + fim.toISOString();
+      "&date%3E" + inicio.toISOString() + "&date%3C" + fim.toISOString();
     const dados = await pegarJSON(url);
     if (!dados.length) throw new Error("vazio");
     const velMax = Math.max(...dados.map((x) => x.speed || 0));
     const rpmMax = Math.max(...dados.map((x) => x.rpm || 0));
     const marchaMax = Math.max(...dados.map((x) => x.n_gear || 0));
     const ultimo = dados[dados.length - 1];
+    if (velMax === 0) {
+      $("telemetria").innerHTML =
+        "<h3>" + esc(d.full_name || numero) + " (" + esc(d.team_name || "") + ")</h3>" +
+        "<p>O carro estava parado nos minutos finais desta sessão. " +
+        "Toque em outro piloto da lista para ver a telemetria dele.</p>";
+      return;
+    }
     $("telemetria").innerHTML =
       "<h3>" + esc(d.full_name || numero) + " (" + esc(d.team_name || "") + ")</h3>" +
       "<p>Nos 2 minutos finais da sessão:</p>" +
@@ -232,14 +284,16 @@ async function mostrarTelemetria(numero) {
 /* Desenha a pista a partir dos pontos de localização de um piloto
    e anima os carros nos minutos finais (replay). */
 async function carregarPista() {
+  const aviso = $("pista-info");
+  if (aviso) aviso.textContent = "Carregando o mapa da pista… pode levar alguns segundos.";
   try {
-    const fim = new Date(sessao.date_end);
-    const inicio = new Date(fim.getTime() - 2 * 60000);
+    const fim = janelaFim || new Date(sessao.date_end);
+    const inicio = janelaInicio || new Date(fim.getTime() - 2 * 60000);
     const numeros = Object.keys(pilotosSessao).slice(0, 22);
     const buscas = numeros.map((n) =>
       pegarJSON(OPENF1 + "/location?session_key=" + sessao.session_key +
         "&driver_number=" + n +
-        "&date>" + inicio.toISOString() + "&date<" + fim.toISOString())
+        "&date%3E" + inicio.toISOString() + "&date%3C" + fim.toISOString())
         .then((pts) => ({ numero: Number(n), pts }))
         .catch(() => ({ numero: Number(n), pts: [] }))
     );
@@ -268,7 +322,9 @@ async function carregarPista() {
     }
     replay = { quadros, indice: quadros.length - 1, timer: null };
     desenharPista(quadros[quadros.length - 1]);
+    if (aviso) aviso.textContent = "Mapa da pista com os carros nos minutos finais. Toque em repetir para ver de novo.";
   } catch (err) {
+    if (aviso) aviso.textContent = "Mapa da pista indisponível nesta sessão. A ordem e a telemetria continuam abaixo.";
     const c = $("pista").getContext("2d");
     c.fillStyle = "#b9c2cc";
     c.font = "22px system-ui";
@@ -342,6 +398,8 @@ $("btn-pausar").addEventListener("click", () => {
   if (replay) clearInterval(replay.timer);
   $("btn-pausar").hidden = true;
 });
+
+window.carregarAoVivo = carregarAoVivo;
 
 /* ---------- Início ---------- */
 carregarPontos();
