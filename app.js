@@ -216,6 +216,19 @@ async function carregarAoVivo() {
   }
 }
 
+/* A OpenF1 manda a diferença como número de segundos, mas para quem
+   tomou volta manda texto: "+1 LAP" ou "+2 LAPS". E para quem não
+   terminou, manda null. Number("+1 LAP") vira NaN, por isso o
+   tratamento aqui: nunca mostrar NaN na tela. */
+function formatarDiferenca(g) {
+  if (g == null || g === "") return "sem diferença";
+  const numero = Number(g);
+  if (Number.isFinite(numero)) return "+" + numero.toFixed(1).replace(".", ",") + "s";
+  const voltas = String(g).match(/(\d+)\s*LAP/i);
+  if (voltas) return voltas[1] === "1" ? "1 volta atrás" : voltas[1] + " voltas atrás";
+  return "sem diferença";
+}
+
 async function carregarOrdem() {
   const posicoes = await pegarJSON(OPENF1 + "/position?session_key=" + sessao.session_key);
   /* O date_end da sessão é o horário programado, não o fim real:
@@ -249,7 +262,7 @@ async function carregarOrdem() {
       "<td><strong>" + esc(d.name_acronym || p.driver_number) + "</strong> " +
       esc(d.full_name || "") + (brasileiro ? " 🇧🇷" : "") + "</td>" +
       "<td>" + esc(d.team_name || "") + "</td>" +
-      "<td>" + (p.position === 1 ? "líder" : (g == null ? "—" : "+" + Number(g).toFixed(1) + "s")) + "</td></tr>";
+      "<td>" + (p.position === 1 ? "líder" : formatarDiferenca(g)) + "</td></tr>";
   }
   $("ordem").innerHTML = html + "</table>";
   document.querySelectorAll("#ordem tr.clicavel").forEach((tr) => {
