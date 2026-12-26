@@ -165,45 +165,71 @@ async function carregarCalendario() {
 
 /* ---------- Ao vivo / última sessão (OpenF1) ---------- */
 let sessao = null;
-let pilotosSessao = {};   // número -> dados do piloto
-let pontosPista = [];     // contorno da pista desenhado dos pontos de posição
-let replay = null;        // {quadros, indice, timer}
-let janelaFim = null;     // fim real dos dados (date_end é só o horário programado)
-let janelaInicio = null;  // 2 minutos de corrida perto do fim real
+let pilotosSessao = {};
+let pontosPista = [];
+let janelaFim = null;
+let janelaInicio = null;
 let ordemNumeros = [];
-let telemetriaTodos = null; // promessa com a telemetria de todos, num pedido só
-
+let pilotoEscolhido = null;
+let telemetriaPorPiloto = {};
+let localizacaoPorPiloto = {};
 let carregandoAoVivo = false;
+let avisoAbertura = "";
+const DURACAO_REPLAY = 120;
+const replay = { tempo: 0, tocando: false, velocidade: 1, raf: null, ultimoTs: null };
+const cacheOpenF1 = new Map();
+
+function pegarOpenF1(caminho) {
+  if (!cacheOpenF1.has(caminho)) {
+    cacheOpenF1.set(caminho, pegarJSON(OPENF1 + caminho).catch((e) => {
+      cacheOpenF1.delete(caminho);
+      throw e;
+    }));
+  }
+  return cacheOpenF1.get(caminho);
+}
+
+const ehBrasileiro = (d) =>
+  d && (d.country_code === "BRA" || d.name_acronym === "BOR" || d.name_acronym === "CAM");
 
 async function carregarAoVivo() {
-  if (sessao || carregandoAoVivo) return; // já carregou ou está carregando
+  if (sessao || carregandoAoVivo) return;
   carregandoAoVivo = true;
   $("sessao-info").innerHTML = "<p>Carregando a última sessão…</p>";
   $("ordem").innerHTML = "<p>Carregando posições…</p>";
   try {
-    const sessoes = await pegarJSON(OPENF1 + "/sessions?session_key=latest");
+    const sessoes = await pegarOpenF1("/sessions?session_key=latest");
     sessao = sessoes[0];
     if (!sessao) throw new Error("sem sessão");
+    const nomeSessao = { Race: "Corrida", Qualifying: "Classificação", Sprint: "Corrida sprint" }[sessao.session_name] || sessao.session_name;
     $("sessao-info").innerHTML =
       "<h2>Última sessão</h2>" +
-      '<p class="grande">' + esc(sessao.country_name) + " · " + esc(sessao.session_name) + "</p>" +
+      '<p class="grande">' + esc(sessao.country_name) + " · " + esc(nomeSessao) + "</p>" +
       "<p>" + esc(sessao.circuit_short_name) + " · " +
       esc(new Date(sessao.date_start).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })) + "</p>" +
-      "<p>Dados gratuitos da OpenF1: chegam cerca de 30 minutos depois do fim da sessão. " +
+      "<p>Replay dos 2 minutos finais. Dados gratuitos da OpenF1: chegam cerca de 30 minutos depois do fim da sessão. " +
       "Ao vivo de verdade é o plano pago deles.</p>";
 
-    const lista = await pegarJSON(OPENF1 + "/drivers?session_key=" + sessao.session_key);
+    const lista = await pegarOpenF1("/drivers?session_key=" + sessao.session_key);
     for (const d of lista) pilotosSessao[d.driver_number] = d;
 
     await carregarOrdem();
-    // telemetria do brasileiro já aberta, sem precisar tocar
+    // Um pedido de telemetria e um de localização, todos os pilotos juntos.
+    await Promise.all([carregarTelemetria(), carregarLocalizacao()]);
+    prepararPista();
     const bor = Object.values(pilotosSessao).find((d) => d.name_acronym === "BOR");
-    // espera a telemetria (com troca automática de piloto) antes do mapa,
-    // para os pedidos do mapa não entrarem na frente dela na fila
-    if (bor) await mostrarTelemetria(bor.driver_number);
-    await carregarPista();
+    const inicial = bor ? bor.driver_number : ordemNumeros[0];
+    if (bor && pilotoParado(bor.driver_number)) {
+      avisoAbertura = "Gabriel Bortoleto estava parado nos minutos finais desta sessão. " +
+        "A telemetria dele aparece zerada. Toque em outro piloto ou num carro do mapa para ver quem estava andando.";
+    }
+    escolherPiloto(inicial, false);
+    iniciarReplay();
+    // Clima e direção de prova depois do principal, sem travar a aba.
+    carregarClima().catch(() => { $("clima").innerHTML = "<p>Clima indisponível nesta sessão.</p>"; });
+    carregarDirecao().catch(() => { $("direcao").innerHTML = "<p>Mensagens indisponíveis nesta sessão.</p>"; });
   } catch (err) {
-    sessao = null; // permite tentar de novo tocando na aba
+    sessao = null;
     $("sessao-info").innerHTML =
       '<p class="erro">Não consegui carregar a sessão agora. ' +
       "Se houver corrida acontecendo, o dado gratuito libera cerca de 30 minutos depois do fim.</p>" +
@@ -216,279 +242,420 @@ async function carregarAoVivo() {
   }
 }
 
-/* A OpenF1 manda a diferença como número de segundos, mas para quem
-   tomou volta manda texto: "+1 LAP" ou "+2 LAPS". E para quem não
-   terminou, manda null. Number("+1 LAP") vira NaN, por isso o
-   tratamento aqui: nunca mostrar NaN na tela. */
-function formatarDiferenca(g) {
+function formatarDiferenca(g, casas) {
   if (g == null || g === "") return "sem diferença";
   const numero = Number(g);
-  if (Number.isFinite(numero)) return "+" + numero.toFixed(1).replace(".", ",") + "s";
+  if (Number.isFinite(numero)) return "+" + numero.toFixed(casas ?? 3).replace(".", ",") + "s";
   const voltas = String(g).match(/(\d+)\s*LAP/i);
   if (voltas) return voltas[1] === "1" ? "1 volta atrás" : voltas[1] + " voltas atrás";
   return "sem diferença";
 }
 
+function formatarVolta(seg) {
+  if (!seg || !Number.isFinite(seg)) return "sem tempo";
+  const min = Math.floor(seg / 60);
+  const resto = seg - min * 60;
+  return min + ":" + resto.toFixed(3).padStart(6, "0").replace(".", ",");
+}
+
+const PNEUS = { SOFT: "Macio", MEDIUM: "Médio", HARD: "Duro", INTERMEDIATE: "Intermediário", WET: "Chuva" };
+
 async function carregarOrdem() {
-  const posicoes = await pegarJSON(OPENF1 + "/position?session_key=" + sessao.session_key);
-  /* O date_end da sessão é o horário programado, não o fim real:
-     em Abu Dhabi a corrida acabou 28 minutos antes. Sem ancorar no
-     último dado real, telemetria e mapa buscam uma janela vazia. */
-  const ultimoDado = posicoes.reduce(
-    (maior, p) => Math.max(maior, new Date(p.date).getTime()), 0);
+  const k = sessao.session_key;
+  const posicoes = await pegarOpenF1("/position?session_key=" + k);
+  const ultimoDado = posicoes.reduce((m, p) => Math.max(m, new Date(p.date).getTime()), 0);
   const fimReal = ultimoDado ? new Date(ultimoDado) : new Date(sessao.date_end);
   janelaFim = new Date(fimReal.getTime() - 3 * 60000);
-  janelaInicio = new Date(janelaFim.getTime() - 2 * 60000);
-  const intervalos = await pegarJSON(
-    OPENF1 + "/intervals?session_key=" + sessao.session_key +
-    "&date%3E" + new Date(fimReal.getTime() - 5 * 60000).toISOString()
+  janelaInicio = new Date(janelaFim.getTime() - DURACAO_REPLAY * 1000);
+
+  const intervalos = await pegarOpenF1(
+    "/intervals?session_key=" + k + "&date%3E" + new Date(fimReal.getTime() - 3 * 60000).toISOString()
   ).catch(() => []);
-  // última posição conhecida de cada piloto
-  const ultima = {};
+  const stints = await pegarOpenF1("/stints?session_key=" + k).catch(() => []);
+  const paradas = await pegarOpenF1("/pit?session_key=" + k).catch(() => []);
+  const voltas = await pegarOpenF1("/laps?session_key=" + k).catch(() => []);
+
+  const ultima = {}, gap = {}, ultimoStint = {}, qtdParadas = {}, ultimaVolta = {}, melhorVolta = {};
   for (const p of posicoes) ultima[p.driver_number] = p;
-  const gap = {};
   for (const i of intervalos) gap[i.driver_number] = i;
+  for (const s of stints) {
+    if (!ultimoStint[s.driver_number] || s.stint_number > ultimoStint[s.driver_number].stint_number)
+      ultimoStint[s.driver_number] = s;
+  }
+  for (const p of paradas) qtdParadas[p.driver_number] = (qtdParadas[p.driver_number] || 0) + 1;
+  for (const v of voltas) {
+    if (!v.lap_duration) continue;
+    if (!ultimaVolta[v.driver_number] || v.lap_number > ultimaVolta[v.driver_number].lap_number)
+      ultimaVolta[v.driver_number] = v;
+    if (!melhorVolta[v.driver_number] || v.lap_duration < melhorVolta[v.driver_number].lap_duration)
+      melhorVolta[v.driver_number] = v;
+  }
 
   const ordem = Object.values(ultima).sort((a, b) => a.position - b.position);
   ordemNumeros = ordem.map((p) => p.driver_number);
-  let html = "<table><tr><th>Pos</th><th>Piloto</th><th>Equipe</th><th>Diferença</th></tr>";
+  let html = "";
   for (const p of ordem) {
     const d = pilotosSessao[p.driver_number] || {};
-    const g = gap[p.driver_number]?.gap_to_leader;
-    const brasileiro = (d.name_acronym || "") === "BOR" || d.country_code === "BRA";
-    html += '<tr class="clicavel' + (brasileiro ? " brasileiro" : "") +
+    const g = gap[p.driver_number] || {};
+    const st = ultimoStint[p.driver_number];
+    const voltasPneu = st ? (st.lap_end - st.lap_start + 1 + (st.tyre_age_at_start || 0)) : null;
+    const brasileiro = ehBrasileiro(d);
+    html += '<button type="button" class="piloto-linha' + (brasileiro ? " brasileiro" : "") +
       '" data-numero="' + esc(p.driver_number) + '">' +
-      "<td>" + esc(p.position) + "</td>" +
-      "<td><strong>" + esc(d.name_acronym || p.driver_number) + "</strong> " +
-      esc(d.full_name || "") + (brasileiro ? " 🇧🇷" : "") + "</td>" +
-      "<td>" + esc(d.team_name || "") + "</td>" +
-      "<td>" + (p.position === 1 ? "líder" : formatarDiferenca(g)) + "</td></tr>";
+      '<span class="pos">' + esc(p.position) + "º</span>" +
+      '<span class="quem"><strong>' + esc(d.name_acronym || p.driver_number) + "</strong> " +
+      esc(d.full_name || "") + (brasileiro ? ' <span class="selo-brasil">BRASIL</span>' : "") +
+      "<small>" + esc(d.team_name || "") + "</small></span>" +
+      '<span class="detalhes">' +
+      "<span>Pneu <strong>" + esc(st ? (PNEUS[st.compound] || st.compound) : "sem dado") +
+      (voltasPneu != null ? " · " + voltasPneu + " voltas" : "") + "</strong></span>" +
+      "<span>Paradas <strong>" + (qtdParadas[p.driver_number] || 0) + "</strong></span>" +
+      "<span>Última volta <strong>" + formatarVolta(ultimaVolta[p.driver_number]?.lap_duration) + "</strong></span>" +
+      "<span>Melhor volta <strong>" + formatarVolta(melhorVolta[p.driver_number]?.lap_duration) + "</strong></span>" +
+      "<span>Diferença <strong>" + (p.position === 1 ? "líder" : formatarDiferenca(g.gap_to_leader)) + "</strong></span>" +
+      "<span>Intervalo <strong>" + (p.position === 1 ? "líder" : formatarDiferenca(g.interval)) + "</strong></span>" +
+      "</span></button>";
   }
-  $("ordem").innerHTML = html + "</table>";
-  document.querySelectorAll("#ordem tr.clicavel").forEach((tr) => {
-    tr.addEventListener("click", () => mostrarTelemetria(Number(tr.dataset.numero), true));
+  $("ordem").innerHTML = html || "<p>Sem posições por enquanto.</p>";
+  document.querySelectorAll("#ordem .piloto-linha").forEach((el) => {
+    el.addEventListener("click", () => escolherPiloto(Number(el.dataset.numero), true));
   });
 }
 
-/* Um pedido só traz a telemetria de todos os pilotos na janela.
-   Antes era um pedido por piloto, mais 22 pedidos do mapa: a fonte
-   gratuita recusava por excesso e a telemetria falhava para todos.
-   Com os dados guardados, tocar em qualquer piloto abre na hora. */
-function carregarTelemetriaTodos() {
-  if (!telemetriaTodos) {
-    const fim = janelaFim || new Date(sessao.date_end);
-    const inicio = janelaInicio || new Date(fim.getTime() - 2 * 60000);
-    const url = OPENF1 + "/car_data?session_key=" + sessao.session_key +
-      "&date%3E" + inicio.toISOString() + "&date%3C" + fim.toISOString();
-    telemetriaTodos = pegarJSON(url).then((dados) => {
-      const porPiloto = {};
-      for (const x of dados) (porPiloto[x.driver_number] ||= []).push(x);
-      return porPiloto;
-    }).catch((err) => {
-      telemetriaTodos = null; // permite o botão Tentar de novo buscar outra vez
-      throw err;
-    });
+async function carregarTelemetria() {
+  const dados = await pegarOpenF1(
+    "/car_data?session_key=" + sessao.session_key +
+    "&date%3E" + janelaInicio.toISOString() + "&date%3C" + janelaFim.toISOString());
+  telemetriaPorPiloto = {};
+  for (const x of dados) {
+    x._t = (new Date(x.date).getTime() - janelaInicio.getTime()) / 1000;
+    (telemetriaPorPiloto[x.driver_number] ||= []).push(x);
   }
-  return telemetriaTodos;
+  for (const lista of Object.values(telemetriaPorPiloto)) lista.sort((a, b) => a._t - b._t);
 }
 
-async function buscarTelemetria(numero) {
-  try {
-    const porPiloto = await carregarTelemetriaTodos();
-    const dados = porPiloto[numero] || [];
-    if (!dados.length) return null;
-    const velMax = Math.max(...dados.map((x) => x.speed || 0));
-    if (velMax === 0) return null; // carro parado nesta janela
-    return { dados, velMax };
-  } catch (err) {
-    return null;
+async function carregarLocalizacao() {
+  const dados = await pegarOpenF1(
+    "/location?session_key=" + sessao.session_key +
+    "&date%3E" + janelaInicio.toISOString() + "&date%3C" + janelaFim.toISOString());
+  localizacaoPorPiloto = {};
+  for (const x of dados) {
+    if (!x.x && !x.y) continue;
+    x._t = (new Date(x.date).getTime() - janelaInicio.getTime()) / 1000;
+    (localizacaoPorPiloto[x.driver_number] ||= []).push(x);
   }
+  for (const lista of Object.values(localizacaoPorPiloto)) lista.sort((a, b) => a._t - b._t);
 }
 
-function marcarSelecionado(numero) {
-  document.querySelectorAll("#ordem tr.clicavel").forEach((tr) => {
-    const sel = Number(tr.dataset.numero) === numero;
-    tr.classList.toggle("selecionado", sel);
-    tr.setAttribute("aria-selected", sel ? "true" : "false");
+function pilotoParado(numero) {
+  const dados = telemetriaPorPiloto[numero] || [];
+  return !dados.length || Math.max(...dados.map((x) => x.speed || 0)) === 0;
+}
+
+function noInstante(lista, tempo) {
+  if (!lista || !lista.length) return null;
+  let lo = 0, hi = lista.length - 1, achado = lista[0];
+  while (lo <= hi) {
+    const meio = (lo + hi) >> 1;
+    if (lista[meio]._t <= tempo) { achado = lista[meio]; lo = meio + 1; }
+    else hi = meio - 1;
+  }
+  return achado;
+}
+
+function posicaoNoInstante(lista, tempo) {
+  const a = noInstante(lista, tempo);
+  if (!a) return null;
+  const i = lista.indexOf(a);
+  const b = lista[i + 1];
+  if (!b || b._t === a._t) return { x: a.x, y: a.y };
+  const f = Math.min(1, Math.max(0, (tempo - a._t) / (b._t - a._t)));
+  return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
+}
+
+function escolherPiloto(numero, manual) {
+  pilotoEscolhido = numero;
+  document.querySelectorAll("#ordem .piloto-linha").forEach((el) => {
+    const sel = Number(el.dataset.numero) === numero;
+    el.classList.toggle("selecionado", sel);
+    el.setAttribute("aria-pressed", sel ? "true" : "false");
   });
-}
-
-function desenharTelemetria(numero, resultado, aviso) {
-  const d = pilotosSessao[numero] || {};
-  marcarSelecionado(numero);
-  const nome = d.full_name || ("Piloto " + numero);
-  if (!resultado) {
-    $("telemetria").innerHTML =
-      '<p class="tele-nome">' + esc(nome) + "</p>" +
-      "<p>" + esc(d.team_name || "") + "</p>" +
-      '<p class="erro">Este piloto estava parado ou sem telemetria nos minutos finais da sessão.</p>' +
-      "<p>Toque em outro nome da lista para ver a telemetria dele.</p>";
-    return;
-  }
-  const dados = resultado.dados;
-  const rpmMax = Math.max(...dados.map((x) => x.rpm || 0));
-  const marchaMax = Math.max(...dados.map((x) => x.n_gear || 0));
-  const ultimo = dados[dados.length - 1];
-  $("telemetria").innerHTML =
-    (aviso ? "<p>" + esc(aviso) + "</p>" : "") +
-    '<p class="tele-nome">' + esc(nome) + "</p>" +
-    "<p>" + esc(d.team_name || "") + " · telemetria só dele, nos 2 minutos finais:</p>" +
-    '<div class="tele-grade">' +
-    "<div><span>Velocidade máxima</span><strong>" + resultado.velMax + " km/h</strong></div>" +
-    "<div><span>Giro máximo</span><strong>" + rpmMax.toLocaleString("pt-BR") + " rpm</strong></div>" +
-    "<div><span>Marcha mais alta</span><strong>" + marchaMax + "</strong></div>" +
-    "<div><span>Última velocidade</span><strong>" + esc(ultimo.speed) + " km/h</strong></div>" +
-    "<div><span>Marcha</span><strong>" + esc(ultimo.n_gear) + "</strong></div>" +
-    "<div><span>Acelerador</span><strong>" + esc(ultimo.throttle) + "%</strong></div>" +
-    "<div><span>Freio</span><strong>" + (ultimo.brake ? "acionado" : "solto") + "</strong></div>" +
-    "</div>";
-}
-
-async function mostrarTelemetria(numero, manual) {
-  const escolhido = pilotosSessao[numero] || {};
-  marcarSelecionado(numero);
-  $("telemetria").innerHTML = "<p>Carregando telemetria de " + esc(escolhido.full_name || numero) + "…</p>";
+  atualizarTelemetria();
+  desenharPista();
   if (manual) $("telemetria").scrollIntoView({ behavior: "smooth", block: "center" });
-  const resultado = await buscarTelemetria(numero);
-  if (resultado || manual) {
-    // Toque manual respeita a escolha, mesmo se o piloto estava parado.
-    desenharTelemetria(numero, resultado, "");
-    return;
-  }
-  /* Só na abertura: se o brasileiro estava parado, mostra o primeiro
-     piloto com telemetria válida, começando pelo líder. */
-  for (const candidato of ordemNumeros.filter((n) => n !== numero)) {
-    const r = await buscarTelemetria(candidato);
-    if (!r) continue;
-    const aviso = (escolhido.full_name || "O piloto escolhido") +
-      " estava parado ou sem telemetria nos minutos finais. Mostrando outro piloto. " +
-      "Toque em qualquer nome da lista para ver a telemetria dele.";
-    desenharTelemetria(candidato, r, aviso);
-    return;
-  }
+}
+
+function atualizarTelemetria() {
+  const numero = pilotoEscolhido;
+  if (numero == null) return;
+  const d = pilotosSessao[numero] || {};
+  const dados = telemetriaPorPiloto[numero] || [];
+  const atualBruto = noInstante(dados, replay.tempo);
+  const atual = pilotoParado(numero) ? null : atualBruto;
+  const parado = pilotoParado(numero);
+  const brasileiro = ehBrasileiro(d);
+  const aviso = parado
+    ? '<p class="erro">' + esc(avisoAbertura && d.name_acronym === "BOR" ? avisoAbertura :
+      (d.full_name || "Este piloto") + " estava parado ou sem telemetria nos minutos finais. Toque em outro piloto ou num carro do mapa.") + "</p>"
+    : "";
   $("telemetria").innerHTML =
-    '<p class="erro">Nenhum piloto tem telemetria nesta sessão agora.</p>' +
-    '<p><button id="btn-tentar-telemetria">Tentar de novo</button></p>';
-  const btn = $("btn-tentar-telemetria");
-  if (btn) btn.addEventListener("click", () => mostrarTelemetria(numero, manual));
+    aviso +
+    '<p class="tele-nome">' + esc(d.name_acronym || numero) + " · " + esc(d.full_name || "") +
+    (brasileiro ? ' <span class="selo-brasil">BRASIL</span>' : "") + "</p>" +
+    "<p>" + esc(d.team_name || "") + " · telemetria no instante do replay (" +
+    Math.floor(replay.tempo) + "s de " + DURACAO_REPLAY + "s):</p>" +
+    '<div class="tele-grade">' +
+    "<div><span>Velocidade</span><strong>" + (atual ? Math.round(atual.speed || 0) : 0) + " km/h</strong></div>" +
+    "<div><span>Marcha</span><strong>" + (atual ? (atual.n_gear ?? 0) : 0) + "</strong></div>" +
+    "<div><span>Giro</span><strong>" + (atual ? ((atual.rpm || 0) / 1000).toFixed(1).replace(".", ",") : "0,0") + " mil rpm</strong></div>" +
+    "<div><span>Acelerador</span><strong>" + (atual ? Math.min(100, Math.round(atual.throttle || 0)) : 0) + "%</strong></div>" +
+    '<div><span>Freio</span><strong class="' + (atual && atual.brake ? "freando" : "") + '">' +
+    (atual && atual.brake ? "FREANDO" : "solto") + "</strong></div>" +
+    "</div>" +
+    '<p class="sub">Velocidade nos 2 minutos. A linha amarela marca o instante do replay.</p>' +
+    '<canvas id="grafico-velocidade" width="700" height="180" aria-label="Gráfico da velocidade do piloto escolhido"></canvas>';
+  desenharGrafico(dados);
 }
 
-/* Desenha a pista a partir dos pontos de localização de um piloto
-   e anima os carros nos minutos finais (replay). */
-async function carregarPista() {
-  const aviso = $("pista-info");
-  if (aviso) aviso.textContent = "Carregando o mapa da pista… pode levar alguns segundos.";
-  try {
-    const fim = janelaFim || new Date(sessao.date_end);
-    const inicio = janelaInicio || new Date(fim.getTime() - 2 * 60000);
-    // um pedido só traz a localização de todos os carros
-    const todosPontos = await pegarJSON(
-      OPENF1 + "/location?session_key=" + sessao.session_key +
-      "&date%3E" + inicio.toISOString() + "&date%3C" + fim.toISOString());
-    const porPiloto = {};
-    for (const pt of todosPontos) (porPiloto[pt.driver_number] ||= []).push(pt);
-    const resultados = Object.entries(porPiloto)
-      .map(([numero, pts]) => ({ numero: Number(numero), pts }));
-    const comDados = resultados.filter((r) => r.pts.length > 10);
-    if (!comDados.length) throw new Error("sem localização");
-
-    // contorno: volta completa aproximada com os pontos do piloto com mais dados
-    const base = comDados.reduce((a, b) => (a.pts.length > b.pts.length ? a : b));
-    pontosPista = base.pts.filter((_, i) => i % 4 === 0);
-
-    // quadros do replay: 1 quadro por segundo
-    const quadros = [];
-    for (let t = 0; t < 120; t += 1) {
-      const instante = inicio.getTime() + t * 1000;
-      const carros = [];
-      for (const r of comDados) {
-        let melhor = null;
-        for (const p of r.pts) {
-          const tp = new Date(p.date).getTime();
-          if (tp <= instante) melhor = p; else break;
-        }
-        if (melhor) carros.push({ numero: r.numero, x: melhor.x, y: melhor.y });
-      }
-      quadros.push(carros);
-    }
-    replay = { quadros, indice: quadros.length - 1, timer: null };
-    desenharPista(quadros[quadros.length - 1]);
-    if (aviso) aviso.textContent = "Mapa da pista com os carros nos minutos finais. Toque em repetir para ver de novo.";
-  } catch (err) {
-    if (aviso) aviso.textContent = "Mapa da pista indisponível nesta sessão. A ordem e a telemetria continuam abaixo.";
-    const c = $("pista").getContext("2d");
-    c.fillStyle = "#b9c2cc";
-    c.font = "22px system-ui";
-    c.fillText("Mapa da pista indisponível nesta sessão.", 24, 60);
-  }
-}
-
-function desenharPista(carros) {
-  const canvas = $("pista");
+function desenharGrafico(dados) {
+  const canvas = $("grafico-velocidade");
+  if (!canvas) return;
   const c = canvas.getContext("2d");
-  c.clearRect(0, 0, canvas.width, canvas.height);
-  if (!pontosPista.length) return;
-  const xs = pontosPista.map((p) => p.x);
-  const ys = pontosPista.map((p) => p.y);
+  const W = canvas.width, H = canvas.height, margem = 34;
+  c.clearRect(0, 0, W, H);
+  c.fillStyle = "#0a0d10";
+  c.fillRect(0, 0, W, H);
+  const velMax = Math.max(100, ...dados.map((x) => x.speed || 0));
+  const px = (t) => margem + (t / DURACAO_REPLAY) * (W - margem * 2);
+  const py = (v) => H - 26 - (v / velMax) * (H - 52);
+  c.strokeStyle = "#2c3540";
+  c.lineWidth = 1;
+  for (const v of [0, velMax / 2, velMax]) {
+    c.beginPath(); c.moveTo(margem, py(v)); c.lineTo(W - margem, py(v)); c.stroke();
+    c.fillStyle = "#b9c2cc"; c.font = "16px system-ui";
+    c.fillText(Math.round(v) + "", 2, py(v) + 5);
+  }
+  c.beginPath();
+  dados.forEach((x, i) => {
+    const X = px(Math.min(DURACAO_REPLAY, Math.max(0, x._t))), Y = py(x.speed || 0);
+    if (i === 0) c.moveTo(X, Y); else c.lineTo(X, Y);
+  });
+  c.strokeStyle = "#2fbf71"; c.lineWidth = 3; c.stroke();
+  c.beginPath();
+  c.moveTo(px(replay.tempo), 8); c.lineTo(px(replay.tempo), H - 26);
+  c.strokeStyle = "#ffd23f"; c.lineWidth = 3; c.stroke();
+  const atual = noInstante(dados, replay.tempo);
+  if (atual) {
+    c.beginPath();
+    c.arc(px(replay.tempo), py(atual.speed || 0), 7, 0, Math.PI * 2);
+    c.fillStyle = "#ffd23f"; c.fill();
+  }
+  c.fillStyle = "#b9c2cc"; c.font = "16px system-ui";
+  c.fillText("0s", margem, H - 6);
+  c.fillText(DURACAO_REPLAY + "s", W - margem - 34, H - 6);
+}
+
+/* ---------- Mapa e replay ---------- */
+let escalaPista = null;
+let carrosDesenhados = [];
+
+function prepararPista() {
+  const listas = Object.values(localizacaoPorPiloto).filter((l) => l.length > 10);
+  if (!listas.length) {
+    $("pista-info").textContent = "Mapa da pista indisponível nesta sessão. A ordem e a telemetria continuam abaixo.";
+    return;
+  }
+  const base = listas.reduce((a, b) => (a.length > b.length ? a : b));
+  pontosPista = base.filter((_, i) => i % 3 === 0);
+  const canvas = $("pista");
+  const xs = pontosPista.map((p) => p.x), ys = pontosPista.map((p) => p.y);
   const minX = Math.min(...xs), maxX = Math.max(...xs);
   const minY = Math.min(...ys), maxY = Math.max(...ys);
-  const margem = 40;
+  const margem = 44;
   const escala = Math.min(
     (canvas.width - margem * 2) / (maxX - minX || 1),
-    (canvas.height - margem * 2) / (maxY - minY || 1)
-  );
-  const px = (x) => margem + (x - minX) * escala;
-  const py = (y) => canvas.height - margem - (y - minY) * escala;
+    (canvas.height - margem * 2) / (maxY - minY || 1));
+  escalaPista = {
+    px: (x) => margem + (x - minX) * escala,
+    py: (y) => canvas.height - margem - (y - minY) * escala,
+  };
+  $("pista-info").textContent = "Mapa da pista com os carros se movendo no replay. Toque num carro para ver a telemetria dele.";
+  desenharPista();
+}
 
+function desenharPista() {
+  const canvas = $("pista");
+  if (!canvas || !escalaPista) return;
+  const c = canvas.getContext("2d");
+  const { px, py } = escalaPista;
+  c.clearRect(0, 0, canvas.width, canvas.height);
   c.beginPath();
   pontosPista.forEach((p, i) => {
-    if (i === 0) c.moveTo(px(p.x), py(p.y));
-    else c.lineTo(px(p.x), py(p.y));
+    if (i === 0) c.moveTo(px(p.x), py(p.y)); else c.lineTo(px(p.x), py(p.y));
   });
   c.closePath();
-  c.strokeStyle = "#5a6672";
-  c.lineWidth = 14;
-  c.lineJoin = "round";
-  c.stroke();
-  c.strokeStyle = "#e8edf1";
-  c.lineWidth = 2;
-  c.stroke();
+  c.strokeStyle = "#5a6672"; c.lineWidth = 16; c.lineJoin = "round"; c.stroke();
+  c.strokeStyle = "#e8edf1"; c.lineWidth = 2; c.stroke();
 
-  for (const carro of carros) {
-    const d = pilotosSessao[carro.numero] || {};
-    const brasileiro = d.name_acronym === "BOR" || d.country_code === "BRA";
+  carrosDesenhados = [];
+  for (const [numeroTxt, lista] of Object.entries(localizacaoPorPiloto)) {
+    const numero = Number(numeroTxt);
+    const pos = posicaoNoInstante(lista, replay.tempo);
+    if (!pos) continue;
+    const d = pilotosSessao[numero] || {};
+    const brasileiro = ehBrasileiro(d);
+    const escolhido = numero === pilotoEscolhido;
+    const X = px(pos.x), Y = py(pos.y);
+    carrosDesenhados.push({ numero, x: X, y: Y });
     c.beginPath();
-    c.arc(px(carro.x), py(carro.y), brasileiro ? 13 : 10, 0, Math.PI * 2);
+    c.arc(X, Y, escolhido ? 16 : brasileiro ? 13 : 10, 0, Math.PI * 2);
     c.fillStyle = brasileiro ? "#2fbf71" : "#" + (d.team_colour || "ffd23f");
     c.fill();
-    c.strokeStyle = "#101418";
-    c.lineWidth = 2;
+    c.strokeStyle = escolhido ? "#ffd23f" : "#101418";
+    c.lineWidth = escolhido ? 5 : 2;
     c.stroke();
     c.fillStyle = "#f4f6f8";
     c.font = "bold 15px system-ui";
-    c.fillText(d.name_acronym || String(carro.numero), px(carro.x) + 14, py(carro.y) + 5);
+    c.fillText(d.name_acronym || String(numero), X + 15, Y + 5);
   }
 }
 
-$("btn-replay").addEventListener("click", () => {
-  if (!replay) return;
-  replay.indice = 0;
-  $("btn-pausar").hidden = false;
-  clearInterval(replay.timer);
-  replay.timer = setInterval(() => {
-    desenharPista(replay.quadros[replay.indice]);
-    replay.indice += 1;
-    if (replay.indice >= replay.quadros.length) {
-      clearInterval(replay.timer);
-      $("btn-pausar").hidden = true;
-    }
-  }, 120);
+$("pista").addEventListener("click", (ev) => {
+  const canvas = $("pista");
+  const r = canvas.getBoundingClientRect();
+  const x = (ev.clientX - r.left) * (canvas.width / r.width);
+  const y = (ev.clientY - r.top) * (canvas.height / r.height);
+  let melhor = null, menorDist = 46;
+  for (const carro of carrosDesenhados) {
+    const dist = Math.hypot(carro.x - x, carro.y - y);
+    if (dist < menorDist) { menorDist = dist; melhor = carro; }
+  }
+  if (melhor) escolherPiloto(melhor.numero, false);
 });
 
-$("btn-pausar").addEventListener("click", () => {
-  if (replay) clearInterval(replay.timer);
-  $("btn-pausar").hidden = true;
+function atualizarControles() {
+  $("btn-replay").textContent = replay.tocando ? "⏸ Pausar" : "▶ Reproduzir";
+  $("btn-velocidade").textContent = "Velocidade " + replay.velocidade + "x";
+  $("progresso-replay").value = replay.tempo;
+  $("tempo-replay").textContent = Math.floor(replay.tempo) + "s de " + DURACAO_REPLAY + "s";
+}
+
+function passoReplay(ts) {
+  if (!replay.tocando) return;
+  if (replay.ultimoTs != null) {
+    replay.tempo += ((ts - replay.ultimoTs) / 1000) * replay.velocidade;
+    if (replay.tempo >= DURACAO_REPLAY) {
+      replay.tempo = DURACAO_REPLAY;
+      replay.tocando = false;
+    }
+  }
+  replay.ultimoTs = ts;
+  desenharPista();
+  atualizarTelemetria();
+  atualizarControles();
+  if (replay.tocando) replay.raf = requestAnimationFrame(passoReplay);
+}
+
+function iniciarReplay() {
+  replay.tempo = 0;
+  replay.tocando = true;
+  replay.ultimoTs = null;
+  cancelAnimationFrame(replay.raf);
+  atualizarControles();
+  replay.raf = requestAnimationFrame(passoReplay);
+}
+
+$("btn-replay").addEventListener("click", () => {
+  if (!sessao) return;
+  if (replay.tempo >= DURACAO_REPLAY && !replay.tocando) replay.tempo = 0;
+  replay.tocando = !replay.tocando;
+  replay.ultimoTs = null;
+  atualizarControles();
+  if (replay.tocando) replay.raf = requestAnimationFrame(passoReplay);
 });
+
+$("btn-reiniciar").addEventListener("click", () => {
+  if (!sessao) return;
+  iniciarReplay();
+});
+
+$("btn-velocidade").addEventListener("click", () => {
+  replay.velocidade = replay.velocidade === 1 ? 2 : 1;
+  atualizarControles();
+});
+
+$("progresso-replay").addEventListener("input", (ev) => {
+  replay.tempo = Number(ev.target.value);
+  desenharPista();
+  atualizarTelemetria();
+  atualizarControles();
+});
+
+/* ---------- Clima e direção de prova ---------- */
+async function carregarClima() {
+  const dados = await pegarOpenF1("/weather?session_key=" + sessao.session_key);
+  if (!dados.length) throw new Error("sem clima");
+  const w = dados[dados.length - 1];
+  const ventoKmh = Math.round((w.wind_speed || 0) * 3.6);
+  $("clima").innerHTML =
+    '<div class="tele-grade">' +
+    "<div><span>Ar</span><strong>" + String(w.air_temperature).replace(".", ",") + " °C</strong></div>" +
+    "<div><span>Pista</span><strong>" + String(w.track_temperature).replace(".", ",") + " °C</strong></div>" +
+    "<div><span>Umidade</span><strong>" + Math.round(w.humidity) + "%</strong></div>" +
+    "<div><span>Vento</span><strong>" + ventoKmh + " km/h</strong></div>" +
+    "<div><span>Chuva</span><strong>" + (w.rainfall ? "chovendo" : "sem chuva") + "</strong></div>" +
+    "</div>";
+}
+
+function traduzirMensagem(m) {
+  const txt = (m.message || "").toUpperCase();
+  const carro = txt.match(/CAR (\d+) \(([A-Z]{3})\)/);
+  const quem = carro ? "carro " + carro[1] + " (" + carro[2] + ")" : "";
+  if (/CHEQUERED FLAG|SESSION FINISHED|SESSION ENDED/.test(txt)) return "Sessão terminou. Bandeira quadriculada.";
+  if (/SESSION STARTED|GREEN LIGHT/.test(txt)) return "Sessão começou.";
+  if (/VIRTUAL SAFETY CAR/.test(txt)) return /ENDING|IN THIS LAP/.test(txt) ? "Safety car virtual terminando." : "Safety car virtual na pista.";
+  if (/SAFETY CAR/.test(txt)) return /IN THIS LAP|ENDING/.test(txt) ? "Safety car recolhendo nesta volta." : "Safety car na pista.";
+  if (/RED FLAG/.test(txt)) return "Bandeira vermelha. Sessão interrompida.";
+  if (/BLACK AND WHITE FLAG/.test(txt)) return "Bandeira preta e branca para o " + quem + (txt.includes("TRACK LIMITS") ? ", por limites de pista." : ".");
+  if (/YELLOW FLAG/.test(txt)) return "Bandeira amarela" + (m.sector ? " no setor " + m.sector : "") + ".";
+  if (/GREEN FLAG|CLEAR/.test(txt)) return "Pista liberada. Bandeira verde.";
+  if (/BLUE FLAG/.test(txt)) return "Bandeira azul para o " + quem + ".";
+  if (/DELETED/.test(txt)) return "Tempo de volta apagado do " + quem + (txt.includes("TRACK LIMITS") ? ", por limites de pista." : ".");
+  if (/PENALTY/.test(txt)) {
+    const seg = txt.match(/(\d+)\s*SECOND/);
+    return "Punição" + (seg ? " de " + seg[1] + " segundos" : "") + " para o " + quem + ".";
+  }
+  if (/NO FURTHER INVESTIGATION|NO FURTHER ACTION/.test(txt)) return "Sem punição para o " + quem + ". Caso encerrado.";
+  if (/UNDER INVESTIGATION|NOTED/.test(txt)) return "Incidente com o " + quem + " em análise pela direção de prova.";
+  if (/DRS ENABLED/.test(txt)) return "DRS liberado.";
+  if (/DRS DISABLED/.test(txt)) return "DRS desligado.";
+  if (/PIT LANE OPEN/.test(txt)) return "Box aberto.";
+  if (/PIT LANE CLOSED/.test(txt)) return "Box fechado.";
+  if (/TRACK LIMITS/.test(txt)) return "Limites de pista: " + quem + ".";
+  return null;
+}
+
+async function carregarDirecao() {
+  const dados = await pegarOpenF1("/race_control?session_key=" + sessao.session_key);
+  const traduzidas = [];
+  for (const m of dados) {
+    const texto = traduzirMensagem(m);
+    if (texto) traduzidas.push({ volta: m.lap_number, texto });
+  }
+  const vistas = new Set();
+  const semRepetir = traduzidas.filter((m) => {
+    const chave = m.volta + "|" + m.texto;
+    if (vistas.has(chave)) return false;
+    vistas.add(chave);
+    return true;
+  });
+  const ultimas = semRepetir.slice(-12).reverse();
+  $("direcao").innerHTML = ultimas.length
+    ? ultimas.map((m) =>
+        '<p class="mensagem-direcao">' +
+        (m.volta ? "<strong>Volta " + esc(m.volta) + "</strong> · " : "") + esc(m.texto) + "</p>").join("")
+    : "<p>Sem mensagens importantes nesta sessão.</p>";
+}
 
 window.carregarAoVivo = carregarAoVivo;
 

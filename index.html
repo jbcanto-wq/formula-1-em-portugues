@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fórmula 1 em Português</title>
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 <header>
@@ -48,14 +48,21 @@
     <p class="sub" id="pista-info">O mapa da pista aparece aqui.</p>
     <canvas id="pista" width="700" height="520" aria-label="Desenho da pista com a posição dos carros"></canvas>
     <div class="botoes">
-      <button id="btn-replay">▶ Repetir os minutos finais</button>
-      <button id="btn-pausar" hidden>⏸ Pausar</button>
+      <button id="btn-replay">▶ Reproduzir</button>
+      <button id="btn-reiniciar">↺ Reiniciar</button>
+      <button id="btn-velocidade">Velocidade 1x</button>
     </div>
+    <label class="progresso-rotulo" for="progresso-replay">Replay: <span id="tempo-replay">0s de 120s</span></label>
+    <input id="progresso-replay" type="range" min="0" max="120" step="0.1" value="0" aria-label="Progresso do replay">
+    <h2>Telemetria do piloto escolhido</h2>
+    <p class="sub">Muda junto com o replay. Toque num carro do mapa ou num piloto da lista para trocar.</p>
+    <div class="cartao" id="telemetria"><p>Carregando telemetria…</p></div>
     <h2>Ordem e diferenças</h2>
     <div id="ordem"><p>Carregando posições…</p></div>
-    <h2>Telemetria do piloto escolhido</h2>
-    <p class="sub">Toque num piloto da lista acima. A telemetria individual dele aparece aqui, com o nome em destaque.</p>
-    <div class="cartao" id="telemetria"><p>Escolha um piloto.</p></div>
+    <h2>Clima na pista</h2>
+    <div class="cartao" id="clima"><p>Carregando o clima…</p></div>
+    <h2>Direção de prova</h2>
+    <div class="cartao" id="direcao"><p>Carregando as mensagens…</p></div>
   </section>
 </main>
 
@@ -78,6 +85,6 @@ document.querySelectorAll("#abas button").forEach(function (b) {
   });
 });
 </script>
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>
