@@ -1,0 +1,51 @@
+# Fórmula 1 em Português 🏎️🇧🇷
+
+Aplicativo de fã, em português brasileiro e com letra grande, para acompanhar
+a Fórmula 1 sem complicação.
+
+## O que ele mostra
+
+- **Início**: próxima corrida, contagem de dias e líder do campeonato.
+- **Pontos**: classificação de pilotos e de equipes, com o brasileiro em destaque.
+- **Calendário**: todas as corridas da temporada, com data e hora de Brasília.
+- **Ao vivo**: última sessão com desenho da pista, posição dos carros,
+  replay dos minutos finais, ordem com diferenças e telemetria do piloto
+  escolhido (velocidade, giro do motor, marcha, acelerador e freio).
+
+## Como abrir
+
+Não precisa instalar nada. Duas formas:
+
+1. Baixe a pasta e abra o arquivo `index.html` no navegador.
+2. Ou sirva a pasta com um servidor simples e abra o endereço no navegador:
+
+```bash
+python3 -m http.server 8000
+# depois abra http://localhost:8000
+```
+
+Funciona no celular e no computador. É só HTML, CSS e JavaScript,
+sem framework pesado.
+
+## Fontes de dados
+
+Dados públicos e gratuitos, sem chave de acesso:
+
+- [OpenF1](https://openf1.org/): sessão, posições, intervalos, telemetria
+  e localização dos carros.
+- [Jolpica](https://api.jolpi.ca/): classificação e calendário.
+
+Atenção: os dados **ao vivo** da OpenF1, durante a sessão, são pagos
+(plano de apoiador do projeto). De graça, os dados chegam cerca de
+30 minutos depois do fim da sessão. Por isso a aba Ao vivo mostra a
+última sessão já liberada, com replay.
+
+## Aviso importante
+
+Projeto de fã, **não oficial**. Não é ligado à Fórmula 1, à FIA, às
+equipes nem aos pilotos. Sem imagens oficiais, sem logos e sem vídeo:
+o desenho da pista é feito a partir dos pontos de posição dos carros.
+
+## Licença
+
+[MIT](LICENSE). Pode usar, estudar e melhorar.
