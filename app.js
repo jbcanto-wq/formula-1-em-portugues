@@ -865,7 +865,7 @@ function carregarCalendario() {
   let proximaCorrida = null;
   let proximaSessao = null;
   for (const gp of CALENDARIO_2027) {
-    const corrida = gp.sessoes.find((x) => x.nome === "Corrida");
+    const corrida = gp.sessoes.find((x) => x.nome.startsWith("Corrida") && !x.nome.includes("Sprint"));
     const quandoCorrida = new Date(corrida.quando);
     const passada = quandoCorrida < agora;
     if (!passada && !proximaCorrida) proximaCorrida = { gp, quandoCorrida };
