@@ -62,44 +62,769 @@ function esc(t) {
 /* A troca de abas fica no index.html, para funcionar mesmo se
    este arquivo falhar. Aqui só expomos o carregamento do Ao vivo. */
 
+
+/* ---------- Temporada 2027 ----------
+   Calendário confirmado pela FIA (horários oficiais divulgados em
+   9 de dezembro de 2026), já convertido para Brasília.
+   Grid e números da lista oficial de inscritos da FIA para 2027.
+   A classificação automática da Jolpica entra sozinha quando a
+   temporada começar; até lá, todo mundo com zero ponto. */
+const TEMPORADA = 2027;
+const PILOTOS_2027 = [
+  [12, "Andrea Kimi Antonelli", "Mercedes"],
+  [63, "George Russell", "Mercedes"],
+  [16, "Charles Leclerc", "Ferrari"],
+  [44, "Lewis Hamilton", "Ferrari"],
+  [3, "Max Verstappen", "Red Bull"],
+  [6, "Isack Hadjar", "Red Bull"],
+  [4, "Lando Norris", "McLaren"],
+  [81, "Oscar Piastri", "McLaren"],
+  [30, "Liam Lawson", "Racing Bulls"],
+  [41, "Arvid Lindblad", "Racing Bulls"],
+  [10, "Pierre Gasly", "Alpine"],
+  [43, "Franco Colapinto", "Alpine"],
+  [87, "Oliver Bearman", "Haas"],
+  [50, "Rafael Câmara", "Haas", true],
+  [27, "Nico Hülkenberg", "Audi"],
+  [5, "Gabriel Bortoleto", "Audi", true],
+  [23, "Alexander Albon", "Williams"],
+  [55, "Carlos Sainz", "Williams"],
+  [14, "Fernando Alonso", "Aston Martin"],
+  [18, "Lance Stroll", "Aston Martin"],
+  [11, "Sergio Pérez", "Cadillac"],
+  [77, "Valtteri Bottas", "Cadillac"],
+];
+const EQUIPES_2027 = ["Mercedes", "Ferrari", "Red Bull", "McLaren",
+  "Racing Bulls", "Alpine", "Haas", "Audi", "Williams",
+  "Aston Martin", "Cadillac"];
+
+const CALENDARIO_2027 = [
+ {
+  "gp": "GP do Bahrein",
+  "circuito": "Circuito Internacional do Bahrein",
+  "local": "Sakhir, Bahrein",
+  "sessoes": [
+   {
+    "nome": "Treino livre 1",
+    "quando": "2027-03-12T08:30:00-03:00"
+   },
+   {
+    "nome": "Classificação Sprint",
+    "quando": "2027-03-12T12:30:00-03:00"
+   },
+   {
+    "nome": "Corrida Sprint",
+    "quando": "2027-03-13T09:00:00-03:00"
+   },
+   {
+    "nome": "Classificação",
+    "quando": "2027-03-13T13:00:00-03:00"
+   },
+   {
+    "nome": "Corrida",
+    "quando": "2027-03-14T12:00:00-03:00"
+   }
+  ]
+ },
+ {
+  "gp": "GP da Arábia Saudita",
+  "circuito": "Circuito Corniche de Jeddah",
+  "local": "Jeddah, Arábia Saudita",
+  "sessoes": [
+   {
+    "nome": "Treino livre 1",
+    "quando": "2027-03-19T10:30:00-03:00"
+   },
+   {
+    "nome": "Treino livre 2",
+    "quando": "2027-03-19T14:00:00-03:00"
+   },
+   {
+    "nome": "Treino livre 3",
+    "quando": "2027-03-20T10:30:00-03:00"
+   },
+   {
+    "nome": "Classificação",
+    "quando": "2027-03-20T14:00:00-03:00"
+   },
+   {
+    "nome": "Corrida",
+    "quando": "2027-03-21T15:00:00-03:00"
+   }
+  ]
+ },
+ {
+  "gp": "GP da Austrália",
+  "circuito": "Albert Park",
+  "local": "Melbourne, Austrália",
+  "sessoes": [
+   {
+    "nome": "Treino livre 1",
+    "quando": "2027-04-01T22:30:00-03:00"
+   },
+   {
+    "nome": "Classificação Sprint",
+    "quando": "2027-04-02T02:30:00-03:00"
+   },
+   {
+    "nome": "Corrida Sprint",
+    "quando": "2027-04-02T22:00:00-03:00"
+   },
+   {
+    "nome": "Classificação",
+    "quando": "2027-04-03T02:00:00-03:00"
+   },
+   {
+    "nome": "Corrida",
+    "quando": "2027-04-04T02:00:00-03:00"
+   }
+  ]
+ },
+ {
+  "gp": "GP do Japão",
+  "circuito": "Suzuka",
+  "local": "Suzuka, Japão",
+  "sessoes": [
+   {
+    "nome": "Treino livre 1",
+    "quando": "2027-04-08T23:30:00-03:00"
+   },
+   {
+    "nome": "Classificação Sprint",
+    "quando": "2027-04-09T03:30:00-03:00"
+   },
+   {
+    "nome": "Corrida Sprint",
+    "quando": "2027-04-09T23:00:00-03:00"
+   },
+   {
+    "nome": "Classificação",
+    "quando": "2027-04-10T03:00:00-03:00"
+   },
+   {
+    "nome": "Corrida",
+    "quando": "2027-04-11T03:00:00-03:00"
+   }
+  ]
+ },
+ {
+  "gp": "GP da China",
+  "circuito": "Circuito Internacional de Xangai",
+  "local": "Xangai, China",
+  "sessoes": [
+   {
+    "nome": "Treino livre 1",
+    "quando": "2027-04-16T02:30:00-03:00"
+   },
+   {
+    "nome": "Treino livre 2",
+    "quando": "2027-04-16T06:00:00-03:00"
+   },
+   {
+    "nome": "Treino livre 3",
+    "quando": "2027-04-17T01:30:00-03:00"
+   },
+   {
+    "nome": "Classificação",
+    "quando": "2027-04-17T05:00:00-03:00"
+   },
+   {
+    "nome": "Corrida",
+    "quando": "2027-04-18T04:00:00-03:00"
+   }
+  ]
+ },
+ {
+  "gp": "GP de Miami",
+  "circuito": "Autódromo Internacional de Miami",
+  "local": "Miami, Estados Unidos",
+  "sessoes": [
+   {
+    "nome": "Treino livre 1",
+    "quando": "2027-04-30T14:30:00-03:00"
+   },
+   {
+    "nome": "Treino livre 2",
+    "quando": "2027-04-30T18:00:00-03:00"
+   },
+   {
+    "nome": "Treino livre 3",
+    "quando": "2027-05-01T13:30:00-03:00"
+   },
+   {
+    "nome": "Classificação",
+    "quando": "2027-05-01T17:00:00-03:00"
+   },
+   {
+    "nome": "Corrida",
+    "quando": "2027-05-02T17:00:00-03:00"
+   }
+  ]
+ },
+ {
+  "gp": "GP do Canadá",
+  "circuito": "Circuito Gilles Villeneuve",
+  "local": "Montreal, Canadá",
+  "sessoes": [
+   {
+    "nome": "Treino livre 1",
+    "quando": "2027-05-21T13:30:00-03:00"
+   },
+   {
+    "nome": "Classificação Sprint",
+    "quando": "2027-05-21T17:30:00-03:00"
+   },
+   {
+    "nome": "Corrida Sprint",
+    "quando": "2027-05-22T13:00:00-03:00"
+   },
+   {
+    "nome": "Classificação",
+    "quando": "2027-05-22T17:00:00-03:00"
+   },
+   {
+    "nome": "Corrida",
+    "quando": "2027-05-23T16:00:00-03:00"
+   }
+  ]
+ },
+ {
+  "gp": "GP de Mônaco",
+  "circuito": "Circuito de Mônaco",
+  "local": "Monte Carlo, Mônaco",
+  "sessoes": [
+   {
+    "nome": "Treino livre 1",
+    "quando": "2027-06-04T07:30:00-03:00"
+   },
+   {
+    "nome": "Classificação Sprint",
+    "quando": "2027-06-04T11:30:00-03:00"
+   },
+   {
+    "nome": "Corrida Sprint",
+    "quando": "2027-06-05T07:00:00-03:00"
+   },
+   {
+    "nome": "Classificação",
+    "quando": "2027-06-05T11:00:00-03:00"
+   },
+   {
+    "nome": "Corrida",
+    "quando": "2027-06-06T10:00:00-03:00"
+   }
+  ]
+ },
+ {
+  "gp": "GP de Portugal",
+  "circuito": "Autódromo Internacional do Algarve",
+  "local": "Portimão, Portugal",
+  "sessoes": [
+   {
+    "nome": "Treino livre 1",
+    "quando": "2027-06-18T09:30:00-03:00"
+   },
+   {
+    "nome": "Treino livre 2",
+    "quando": "2027-06-18T13:00:00-03:00"
+   },
+   {
+    "nome": "Treino livre 3",
+    "quando": "2027-06-19T08:30:00-03:00"
+   },
+   {
+    "nome": "Classificação",
+    "quando": "2027-06-19T12:00:00-03:00"
+   },
+   {
+    "nome": "Corrida",
+    "quando": "2027-06-20T11:00:00-03:00"
+   }
+  ]
+ },
+ {
+  "gp": "GP da Grã-Bretanha",
+  "circuito": "Silverstone",
+  "local": "Silverstone, Reino Unido",
+  "sessoes": [
+   {
+    "nome": "Treino livre 1",
+    "quando": "2027-07-02T08:30:00-03:00"
+   },
+   {
+    "nome": "Classificação Sprint",
+    "quando": "2027-07-02T12:30:00-03:00"
+   },
+   {
+    "nome": "Corrida Sprint",
+    "quando": "2027-07-03T08:00:00-03:00"
+   },
+   {
+    "nome": "Classificação",
+    "quando": "2027-07-03T12:00:00-03:00"
+   },
+   {
+    "nome": "Corrida",
+    "quando": "2027-07-04T11:00:00-03:00"
+   }
+  ]
+ },
+ {
+  "gp": "GP da Áustria",
+  "circuito": "Red Bull Ring",
+  "local": "Spielberg, Áustria",
+  "sessoes": [
+   {
+    "nome": "Treino livre 1",
+    "quando": "2027-07-09T08:30:00-03:00"
+   },
+   {
+    "nome": "Treino livre 2",
+    "quando": "2027-07-09T12:00:00-03:00"
+   },
+   {
+    "nome": "Treino livre 3",
+    "quando": "2027-07-10T07:30:00-03:00"
+   },
+   {
+    "nome": "Classificação",
+    "quando": "2027-07-10T11:00:00-03:00"
+   },
+   {
+    "nome": "Corrida",
+    "quando": "2027-07-11T10:00:00-03:00"
+   }
+  ]
+ },
+ {
+  "gp": "GP da Bélgica",
+  "circuito": "Spa-Francorchamps",
+  "local": "Spa, Bélgica",
+  "sessoes": [
+   {
+    "nome": "Treino livre 1",
+    "quando": "2027-07-23T08:30:00-03:00"
+   },
+   {
+    "nome": "Treino livre 2",
+    "quando": "2027-07-23T12:00:00-03:00"
+   },
+   {
+    "nome": "Treino livre 3",
+    "quando": "2027-07-24T07:30:00-03:00"
+   },
+   {
+    "nome": "Classificação",
+    "quando": "2027-07-24T11:00:00-03:00"
+   },
+   {
+    "nome": "Corrida",
+    "quando": "2027-07-25T10:00:00-03:00"
+   }
+  ]
+ },
+ {
+  "gp": "GP da Hungria",
+  "circuito": "Hungaroring",
+  "local": "Budapeste, Hungria",
+  "sessoes": [
+   {
+    "nome": "Treino livre 1",
+    "quando": "2027-07-30T08:30:00-03:00"
+   },
+   {
+    "nome": "Treino livre 2",
+    "quando": "2027-07-30T12:00:00-03:00"
+   },
+   {
+    "nome": "Treino livre 3",
+    "quando": "2027-07-31T07:30:00-03:00"
+   },
+   {
+    "nome": "Classificação",
+    "quando": "2027-07-31T11:00:00-03:00"
+   },
+   {
+    "nome": "Corrida",
+    "quando": "2027-08-01T10:00:00-03:00"
+   }
+  ]
+ },
+ {
+  "gp": "GP da Itália",
+  "circuito": "Autódromo Nacional de Monza",
+  "local": "Monza, Itália",
+  "sessoes": [
+   {
+    "nome": "Treino livre 1",
+    "quando": "2027-09-03T07:30:00-03:00"
+   },
+   {
+    "nome": "Classificação Sprint",
+    "quando": "2027-09-03T11:30:00-03:00"
+   },
+   {
+    "nome": "Corrida Sprint",
+    "quando": "2027-09-04T07:00:00-03:00"
+   },
+   {
+    "nome": "Classificação",
+    "quando": "2027-09-04T11:00:00-03:00"
+   },
+   {
+    "nome": "Corrida",
+    "quando": "2027-09-05T10:00:00-03:00"
+   }
+  ]
+ },
+ {
+  "gp": "GP da Espanha",
+  "circuito": "Madring",
+  "local": "Madri, Espanha",
+  "sessoes": [
+   {
+    "nome": "Treino livre 1",
+    "quando": "2027-09-10T08:30:00-03:00"
+   },
+   {
+    "nome": "Treino livre 2",
+    "quando": "2027-09-10T12:00:00-03:00"
+   },
+   {
+    "nome": "Treino livre 3",
+    "quando": "2027-09-11T07:30:00-03:00"
+   },
+   {
+    "nome": "Classificação",
+    "quando": "2027-09-11T11:00:00-03:00"
+   },
+   {
+    "nome": "Corrida",
+    "quando": "2027-09-12T10:00:00-03:00"
+   }
+  ]
+ },
+ {
+  "gp": "GP do Azerbaijão",
+  "circuito": "Circuito Urbano de Baku",
+  "local": "Baku, Azerbaijão",
+  "sessoes": [
+   {
+    "nome": "Treino livre 1",
+    "quando": "2027-09-24T05:30:00-03:00"
+   },
+   {
+    "nome": "Treino livre 2",
+    "quando": "2027-09-24T09:00:00-03:00"
+   },
+   {
+    "nome": "Treino livre 3",
+    "quando": "2027-09-25T05:30:00-03:00"
+   },
+   {
+    "nome": "Classificação",
+    "quando": "2027-09-25T09:00:00-03:00"
+   },
+   {
+    "nome": "Corrida",
+    "quando": "2027-09-26T08:00:00-03:00"
+   }
+  ]
+ },
+ {
+  "gp": "GP da Turquia",
+  "circuito": "Istanbul Park",
+  "local": "Istambul, Turquia",
+  "sessoes": [
+   {
+    "nome": "Treino livre 1 (a confirmar)",
+    "quando": "2027-10-01T07:30:00-03:00"
+   },
+   {
+    "nome": "Treino livre 2 (a confirmar)",
+    "quando": "2027-10-01T11:00:00-03:00"
+   },
+   {
+    "nome": "Treino livre 3 (a confirmar)",
+    "quando": "2027-10-02T06:30:00-03:00"
+   },
+   {
+    "nome": "Classificação (a confirmar)",
+    "quando": "2027-10-02T10:00:00-03:00"
+   },
+   {
+    "nome": "Corrida (a confirmar)",
+    "quando": "2027-10-03T09:00:00-03:00"
+   }
+  ]
+ },
+ {
+  "gp": "GP de Singapura",
+  "circuito": "Circuito Urbano Marina Bay",
+  "local": "Singapura",
+  "sessoes": [
+   {
+    "nome": "Treino livre 1",
+    "quando": "2027-10-08T06:30:00-03:00"
+   },
+   {
+    "nome": "Treino livre 2",
+    "quando": "2027-10-08T10:00:00-03:00"
+   },
+   {
+    "nome": "Treino livre 3",
+    "quando": "2027-10-09T06:30:00-03:00"
+   },
+   {
+    "nome": "Classificação",
+    "quando": "2027-10-09T10:00:00-03:00"
+   },
+   {
+    "nome": "Corrida",
+    "quando": "2027-10-10T09:00:00-03:00"
+   }
+  ]
+ },
+ {
+  "gp": "GP dos Estados Unidos",
+  "circuito": "Circuito das Américas",
+  "local": "Austin, Estados Unidos",
+  "sessoes": [
+   {
+    "nome": "Treino livre 1",
+    "quando": "2027-10-22T14:30:00-03:00"
+   },
+   {
+    "nome": "Treino livre 2",
+    "quando": "2027-10-22T18:00:00-03:00"
+   },
+   {
+    "nome": "Treino livre 3",
+    "quando": "2027-10-23T14:30:00-03:00"
+   },
+   {
+    "nome": "Classificação",
+    "quando": "2027-10-23T18:00:00-03:00"
+   },
+   {
+    "nome": "Corrida",
+    "quando": "2027-10-24T17:00:00-03:00"
+   }
+  ]
+ },
+ {
+  "gp": "GP da Cidade do México",
+  "circuito": "Autódromo Hermanos Rodríguez",
+  "local": "Cidade do México, México",
+  "sessoes": [
+   {
+    "nome": "Treino livre 1",
+    "quando": "2027-10-29T14:30:00-03:00"
+   },
+   {
+    "nome": "Treino livre 2",
+    "quando": "2027-10-29T18:00:00-03:00"
+   },
+   {
+    "nome": "Treino livre 3",
+    "quando": "2027-10-30T14:30:00-03:00"
+   },
+   {
+    "nome": "Classificação",
+    "quando": "2027-10-30T18:00:00-03:00"
+   },
+   {
+    "nome": "Corrida",
+    "quando": "2027-10-31T17:00:00-03:00"
+   }
+  ]
+ },
+ {
+  "gp": "GP de São Paulo",
+  "circuito": "Autódromo José Carlos Pace",
+  "local": "Interlagos, São Paulo, Brasil",
+  "sessoes": [
+   {
+    "nome": "Treino livre 1",
+    "quando": "2027-11-05T11:30:00-03:00"
+   },
+   {
+    "nome": "Classificação Sprint",
+    "quando": "2027-11-05T15:30:00-03:00"
+   },
+   {
+    "nome": "Corrida Sprint",
+    "quando": "2027-11-06T11:00:00-03:00"
+   },
+   {
+    "nome": "Classificação",
+    "quando": "2027-11-06T15:00:00-03:00"
+   },
+   {
+    "nome": "Corrida",
+    "quando": "2027-11-07T14:00:00-03:00"
+   }
+  ]
+ },
+ {
+  "gp": "GP de Las Vegas",
+  "circuito": "Circuito Urbano de Las Vegas",
+  "local": "Las Vegas, Estados Unidos",
+  "sessoes": [
+   {
+    "nome": "Treino livre 1",
+    "quando": "2027-11-18T21:30:00-03:00"
+   },
+   {
+    "nome": "Treino livre 2",
+    "quando": "2027-11-19T01:00:00-03:00"
+   },
+   {
+    "nome": "Treino livre 3",
+    "quando": "2027-11-19T21:30:00-03:00"
+   },
+   {
+    "nome": "Classificação",
+    "quando": "2027-11-20T01:00:00-03:00"
+   },
+   {
+    "nome": "Corrida",
+    "quando": "2027-11-21T01:00:00-03:00"
+   }
+  ]
+ },
+ {
+  "gp": "GP do Catar",
+  "circuito": "Circuito Internacional de Lusail",
+  "local": "Lusail, Catar",
+  "sessoes": [
+   {
+    "nome": "Treino livre 1",
+    "quando": "2027-12-03T10:30:00-03:00"
+   },
+   {
+    "nome": "Classificação Sprint",
+    "quando": "2027-12-03T14:30:00-03:00"
+   },
+   {
+    "nome": "Corrida Sprint",
+    "quando": "2027-12-04T11:00:00-03:00"
+   },
+   {
+    "nome": "Classificação",
+    "quando": "2027-12-04T15:00:00-03:00"
+   },
+   {
+    "nome": "Corrida",
+    "quando": "2027-12-05T13:00:00-03:00"
+   }
+  ]
+ },
+ {
+  "gp": "GP de Abu Dhabi",
+  "circuito": "Circuito Yas Marina",
+  "local": "Abu Dhabi, Emirados Árabes Unidos",
+  "sessoes": [
+   {
+    "nome": "Treino livre 1",
+    "quando": "2027-12-10T06:30:00-03:00"
+   },
+   {
+    "nome": "Classificação Sprint",
+    "quando": "2027-12-10T10:30:00-03:00"
+   },
+   {
+    "nome": "Corrida Sprint",
+    "quando": "2027-12-11T07:00:00-03:00"
+   },
+   {
+    "nome": "Classificação",
+    "quando": "2027-12-11T11:00:00-03:00"
+   },
+   {
+    "nome": "Corrida",
+    "quando": "2027-12-12T10:00:00-03:00"
+   }
+  ]
+ }
+];
+
 /* ---------- Classificação e calendário (Jolpica) ---------- */
 let pilotos = [];
 let equipes = [];
+let temporadaComecou = false;
+
+function pilotosZerados() {
+  return PILOTOS_2027.map(([numero, nome, equipe, brasileiro]) => ({
+    numero, nome, equipe, brasileiro: !!brasileiro, pontos: 0, vitorias: 0,
+  }));
+}
+function equipesZeradas() {
+  return EQUIPES_2027.map((nome) => ({ nome, pontos: 0, vitorias: 0 }));
+}
 
 async function carregarPontos() {
+  pilotos = pilotosZerados();
+  equipes = equipesZeradas();
   try {
     const [p, e] = await Promise.all([
-      pegarJSON(JOLPICA + "/current/driverStandings.json"),
-      pegarJSON(JOLPICA + "/current/constructorStandings.json"),
+      pegarJSON(JOLPICA + "/" + TEMPORADA + "/driverStandings.json"),
+      pegarJSON(JOLPICA + "/" + TEMPORADA + "/constructorStandings.json"),
     ]);
-    pilotos = p.MRData.StandingsTable.StandingsLists[0]?.DriverStandings || [];
-    equipes = e.MRData.StandingsTable.StandingsLists[0]?.ConstructorStandings || [];
-    mostrarPilotos();
-    const lider = pilotos[0];
-    if (lider) {
-      $("lider").innerHTML =
-        "<h2>Líder do campeonato</h2>" +
-        '<p class="grande">' + esc(lider.Driver.givenName) + " " + esc(lider.Driver.familyName) + "</p>" +
-        "<p>" + esc(lider.Constructors[0]?.name || "") + " · " + esc(lider.points) + " pontos · " +
-        esc(lider.wins) + " vitórias</p>";
+    const listaP = p.MRData.StandingsTable.StandingsLists[0]?.DriverStandings || [];
+    const listaE = e.MRData.StandingsTable.StandingsLists[0]?.ConstructorStandings || [];
+    if (listaP.length) {
+      temporadaComecou = true;
+      const numeroPorNome = {};
+      for (const [numero, nome] of PILOTOS_2027) numeroPorNome[nome.split(" ").pop()] = numero;
+      pilotos = listaP.map((d) => ({
+        numero: numeroPorNome[d.Driver.familyName] || "",
+        nome: d.Driver.givenName + " " + d.Driver.familyName,
+        equipe: d.Constructors[0]?.name || "",
+        brasileiro: d.Driver.nationality === "Brazilian",
+        pontos: d.points, vitorias: d.wins,
+      }));
+    }
+    if (listaE.length) {
+      equipes = listaE.map((c) => ({
+        nome: c.Constructor.name, pontos: c.points, vitorias: c.wins,
+      }));
     }
   } catch (err) {
-    $("tabela-pontos").innerHTML = '<p class="erro">Não consegui carregar a classificação agora. Tente de novo mais tarde.</p>';
-    $("lider").innerHTML = '<p class="erro">Não consegui carregar o líder agora.</p>';
+    /* Sem classificação automática ainda: fica a lista zerada de 2027. */
+  }
+  mostrarPilotos();
+  if (temporadaComecou && pilotos.length) {
+    const lider = pilotos[0];
+    $("lider").innerHTML =
+      "<h2>Líder do campeonato " + TEMPORADA + "</h2>" +
+      '<p class="grande">' + esc(lider.nome) + "</p>" +
+      "<p>" + esc(lider.equipe) + " · " + esc(lider.pontos) + " pontos · " +
+      esc(lider.vitorias) + " vitórias</p>";
+  } else {
+    $("lider").innerHTML =
+      "<h2>Temporada " + TEMPORADA + " ainda não começou</h2>" +
+      "<p>Todo mundo com zero ponto por enquanto.</p>" +
+      "<p>Testes de pré-temporada: <strong>24 a 27 de fevereiro</strong>, no Bahrein.</p>" +
+      "<p>Primeira corrida: <strong>GP do Bahrein, domingo, 14 de março, às 12h</strong> (Brasília).</p>" +
+      '<p>Brasileiros no grid: <strong>Gabriel Bortoleto</strong>, Audi, número 5, e ' +
+      '<strong>Rafael Câmara</strong>, Haas, número 50. <span class="selo-brasil">BRASIL</span></p>';
   }
 }
 
 function mostrarPilotos() {
   $("btn-pilotos").classList.add("ativo");
   $("btn-equipes").classList.remove("ativo");
-  let html = "<table><tr><th>Pos</th><th>Piloto</th><th>Equipe</th><th>Pontos</th></tr>";
+  let html = "<p class=\"sub\">" + (temporadaComecou
+    ? "Classificação de " + TEMPORADA + "."
+    : "Pilotos e equipes de " + TEMPORADA + ". A temporada ainda não começou, todo mundo com zero ponto.") + "</p>";
+  html += "<table><tr><th>Nº</th><th>Piloto</th><th>Equipe</th><th>Pontos</th></tr>";
   for (const d of pilotos) {
-    const brasileiro = d.Driver.nationality === "Brazilian";
-    html += '<tr class="' + (brasileiro ? "brasileiro" : "") + '">' +
-      "<td>" + esc(d.position) + "</td>" +
-      "<td>" + esc(d.Driver.givenName) + " " + esc(d.Driver.familyName) + (brasileiro ? " 🇧🇷" : "") + "</td>" +
-      "<td>" + esc(d.Constructors[0]?.name || "") + "</td>" +
-      "<td><strong>" + esc(d.points) + "</strong></td></tr>";
+    html += '<tr class="' + (d.brasileiro ? "brasileiro" : "") + '">' +
+      "<td>" + esc(d.numero) + "</td>" +
+      "<td>" + esc(d.nome) + (d.brasileiro ? ' <span class="selo-brasil">BRASIL</span>' : "") + "</td>" +
+      "<td>" + esc(d.equipe) + "</td>" +
+      "<td><strong>" + esc(d.pontos) + "</strong></td></tr>";
   }
   $("tabela-pontos").innerHTML = html + "</table>";
 }
@@ -107,12 +832,16 @@ function mostrarPilotos() {
 function mostrarEquipes() {
   $("btn-equipes").classList.add("ativo");
   $("btn-pilotos").classList.remove("ativo");
-  let html = "<table><tr><th>Pos</th><th>Equipe</th><th>Pontos</th><th>Vitórias</th></tr>";
+  let html = "<p class=\"sub\">" + (temporadaComecou
+    ? "Equipes de " + TEMPORADA + "."
+    : "Equipes de " + TEMPORADA + ". A temporada ainda não começou, todo mundo com zero ponto.") + "</p>";
+  html += "<table><tr><th>Equipe</th><th>Pontos</th><th>Vitórias</th></tr>";
   for (const c of equipes) {
-    html += "<tr><td>" + esc(c.position) + "</td>" +
-      "<td>" + esc(c.Constructor.name) + "</td>" +
-      "<td><strong>" + esc(c.points) + "</strong></td>" +
-      "<td>" + esc(c.wins) + "</td></tr>";
+    const brasileira = c.nome === "Audi" || c.nome === "Haas";
+    html += '<tr class="' + (brasileira ? "brasileiro" : "") + '">' +
+      "<td>" + esc(c.nome) + (c.nome === "Audi" ? " (Bortoleto)" : c.nome === "Haas" ? " (Câmara)" : "") + "</td>" +
+      "<td><strong>" + esc(c.pontos) + "</strong></td>" +
+      "<td>" + esc(c.vitorias) + "</td></tr>";
   }
   $("tabela-pontos").innerHTML = html + "</table>";
 }
@@ -120,46 +849,56 @@ function mostrarEquipes() {
 $("btn-pilotos").addEventListener("click", mostrarPilotos);
 $("btn-equipes").addEventListener("click", mostrarEquipes);
 
-async function carregarCalendario() {
-  try {
-    const dados = await pegarJSON(JOLPICA + "/current.json");
-    const corridas = dados.MRData.RaceTable.Races || [];
-    const agora = new Date();
-    let html = "";
-    let proxima = null;
-    for (const c of corridas) {
-      const quando = new Date(c.date + "T" + (c.time || "12:00:00Z"));
-      const passada = quando < agora;
-      if (!passada && !proxima) proxima = { c, quando };
-      const dataBR = quando.toLocaleString("pt-BR", {
-        timeZone: "America/Sao_Paulo",
-        weekday: "long", day: "2-digit", month: "long",
-        hour: "2-digit", minute: "2-digit",
-      });
-      html += '<div class="corrida' + (passada ? " passada" : "") + '">' +
-        '<div class="nome">' + esc(c.raceName) + "</div>" +
-        "<div>" + esc(c.Circuit.circuitName) + " · " + esc(c.Circuit.Location.locality) +
-        ", " + esc(c.Circuit.Location.country) + "</div>" +
-        '<div class="quando">' + esc(dataBR) + " (Brasília)</div></div>";
+function dataHoraBR(quando) {
+  return quando.toLocaleString("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    weekday: "long", day: "2-digit", month: "long",
+    hour: "2-digit", minute: "2-digit",
+  });
+}
+
+function carregarCalendario() {
+  const agora = new Date();
+  let html = "<p class=\"sub\">Calendário confirmado de " + TEMPORADA +
+    ": 24 GPs, com treinos, sprints, classificações e corridas. " +
+    "Horários de Brasília. Testes de pré-temporada de 24 a 27 de fevereiro, no Bahrein.</p>";
+  let proximaCorrida = null;
+  let proximaSessao = null;
+  for (const gp of CALENDARIO_2027) {
+    const corrida = gp.sessoes.find((x) => x.nome === "Corrida");
+    const quandoCorrida = new Date(corrida.quando);
+    const passada = quandoCorrida < agora;
+    if (!passada && !proximaCorrida) proximaCorrida = { gp, quandoCorrida };
+    for (const sessao of gp.sessoes) {
+      const q = new Date(sessao.quando);
+      if (q >= agora && !proximaSessao) proximaSessao = { gp, sessao, quando: q };
     }
-    $("lista-calendario").innerHTML = html || "<p>Nenhuma corrida encontrada.</p>";
-    if (proxima) {
-      const dias = Math.ceil((proxima.quando - agora) / 86400000);
-      $("proxima-corrida").innerHTML =
-        "<h2>Próxima corrida</h2>" +
-        '<p class="grande">' + esc(proxima.c.raceName) + "</p>" +
-        "<p>" + esc(proxima.quando.toLocaleString("pt-BR", {
-          timeZone: "America/Sao_Paulo",
-          weekday: "long", day: "2-digit", month: "long",
-          hour: "2-digit", minute: "2-digit",
-        })) + " (horário de Brasília)</p>" +
-        "<p>Faltam cerca de " + dias + " dias.</p>";
-    } else {
-      $("proxima-corrida").innerHTML = "<h2>Temporada encerrada</h2><p>A próxima temporada aparece aqui quando o calendário sair.</p>";
-    }
-  } catch (err) {
-    $("lista-calendario").innerHTML = '<p class="erro">Não consegui carregar o calendário agora.</p>';
-    $("proxima-corrida").innerHTML = '<p class="erro">Não consegui carregar a próxima corrida agora.</p>';
+    const ehBrasil = gp.gp === "GP de São Paulo";
+    html += '<div class="corrida' + (passada ? " passada" : "") + (ehBrasil ? " brasil" : "") + '">' +
+      '<div class="nome">' + esc(gp.gp) + (ehBrasil ? ' <span class="selo-brasil">BRASIL</span>' : "") + "</div>" +
+      "<div>" + esc(gp.circuito) + " · " + esc(gp.local) + "</div>" +
+      '<div class="quando">Corrida: ' + esc(dataHoraBR(quandoCorrida)) + " (Brasília)</div>" +
+      '<ul class="sessoes">' +
+      gp.sessoes.map((sessao) =>
+        "<li><strong>" + esc(sessao.nome) + "</strong>: " +
+        esc(dataHoraBR(new Date(sessao.quando))) + "</li>").join("") +
+      "</ul></div>";
+  }
+  $("lista-calendario").innerHTML = html;
+  if (proximaCorrida) {
+    const dias = Math.ceil((proximaCorrida.quandoCorrida - agora) / 86400000);
+    $("proxima-corrida").innerHTML =
+      "<h2>Próxima corrida</h2>" +
+      '<p class="grande">' + esc(proximaCorrida.gp.gp) + "</p>" +
+      "<p>" + esc(proximaCorrida.gp.circuito) + " · " + esc(proximaCorrida.gp.local) + "</p>" +
+      "<p>" + esc(dataHoraBR(proximaCorrida.quandoCorrida)) + " (horário de Brasília)</p>" +
+      "<p>Faltam cerca de " + dias + " dias.</p>" +
+      (proximaSessao && proximaSessao.sessao.nome !== "Corrida"
+        ? "<p>Antes dela: <strong>" + esc(proximaSessao.sessao.nome) + "</strong>, " +
+          esc(dataHoraBR(proximaSessao.quando)) + ".</p>"
+        : "");
+  } else {
+    $("proxima-corrida").innerHTML = "<h2>Temporada encerrada</h2><p>A próxima temporada aparece aqui quando o calendário sair.</p>";
   }
 }
 

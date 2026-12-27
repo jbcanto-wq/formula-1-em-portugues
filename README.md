@@ -7,9 +7,9 @@ a Fórmula 1 sem complicação.
 
 ## O que ele mostra
 
-- **Início**: próxima corrida, contagem de dias e líder do campeonato.
-- **Pontos**: classificação de pilotos e de equipes, com o brasileiro em destaque.
-- **Calendário**: todas as corridas da temporada, com data e hora de Brasília.
+- **Início**: próxima corrida de 2027, contagem de dias e situação do campeonato.
+- **Pontos**: pilotos e equipes de 2027 com números, brasileiros em destaque (Bortoleto, Audi, nº 5; Câmara, Haas, nº 50). Antes da primeira corrida, todo mundo com zero ponto.
+- **Calendário**: os 24 GPs de 2027 confirmados pela FIA, com treinos livres, sprints, classificações e corridas, tudo em horário de Brasília. Testes de pré-temporada de 24 a 27 de fevereiro, no Bahrein. Primeira corrida: GP do Bahrein, 14 de março de 2027, às 12h de Brasília.
 - **Ao vivo**: última sessão com desenho da pista, posição dos carros,
   replay dos minutos finais, ordem com diferenças e telemetria do piloto
   escolhido (velocidade, giro do motor, marcha, acelerador e freio).

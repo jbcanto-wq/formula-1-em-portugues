@@ -114,3 +114,8 @@ tr.selecionado td { background: rgba(255, 210, 63, 0.30); outline: 2px solid var
 .freando { color: #ff5252; }
 #grafico-velocidade { width: 100%; height: auto; border: 1px solid var(--borda); border-radius: 12px; }
 .mensagem-direcao { border-bottom: 1px solid var(--borda); padding: 10px 0; margin: 0; font-size: 20px; }
+
+/* Temporada 2027 (v9) */
+.corrida.brasil { border-color: var(--verde); background: rgba(47, 191, 113, 0.12); }
+.sessoes { margin: 10px 0 4px; padding-left: 22px; color: var(--suave); font-size: 19px; }
+.sessoes strong { color: var(--texto); }
