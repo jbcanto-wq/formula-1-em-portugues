@@ -50,6 +50,11 @@ Projeto de fã, **não oficial**. Não é ligado à Fórmula 1, à FIA, às
 equipes nem aos pilotos. Sem imagens oficiais, sem logos e sem vídeo:
 o desenho da pista é feito a partir dos pontos de posição dos carros.
 
+## Meus outros apps
+
+- [Controle de Entregas](https://github.com/jbcanto-wq/Entregas-): acompanhe suas compras
+- [MegaCheck](https://github.com/jbcanto-wq/megacheck): confira jogos da Mega-Sena e Lotofácil
+
 ## Licença
 
 [MIT](LICENSE). Pode usar, estudar e melhorar.
