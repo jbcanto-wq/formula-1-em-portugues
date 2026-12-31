@@ -837,9 +837,10 @@ function mostrarEquipes() {
     : "Equipes de " + TEMPORADA + ". A temporada ainda não começou, todo mundo com zero ponto.") + "</p>";
   html += "<table><tr><th>Equipe</th><th>Pontos</th><th>Vitórias</th></tr>";
   for (const c of equipes) {
-    const brasileira = c.nome === "Audi" || c.nome === "Haas";
+    const haas = c.nome.startsWith("Haas"), audi = c.nome.startsWith("Audi");
+    const brasileira = haas || audi;
     html += '<tr class="' + (brasileira ? "brasileiro" : "") + '">' +
-      "<td>" + esc(c.nome) + (c.nome === "Audi" ? " (Bortoleto)" : c.nome === "Haas" ? " (Câmara)" : "") + "</td>" +
+      "<td>" + esc(c.nome) + (audi ? " (Bortoleto)" : haas ? " (Câmara)" : "") + "</td>" +
       "<td><strong>" + esc(c.pontos) + "</strong></td>" +
       "<td>" + esc(c.vitorias) + "</td></tr>";
   }
@@ -867,7 +868,8 @@ function carregarCalendario() {
   for (const gp of CALENDARIO_2027) {
     const corrida = gp.sessoes.find((x) => x.nome.startsWith("Corrida") && !x.nome.includes("Sprint"));
     const quandoCorrida = new Date(corrida.quando);
-    const passada = quandoCorrida < agora;
+    // Só vira passada 2h30 depois da largada.
+    const passada = quandoCorrida.getTime() + 150 * 60000 < agora.getTime();
     if (!passada && !proximaCorrida) proximaCorrida = { gp, quandoCorrida };
     for (const sessao of gp.sessoes) {
       const q = new Date(sessao.quando);
@@ -878,11 +880,12 @@ function carregarCalendario() {
       '<div class="nome">' + esc(gp.gp) + (ehBrasil ? ' <span class="selo-brasil">BRASIL</span>' : "") + "</div>" +
       "<div>" + esc(gp.circuito) + " · " + esc(gp.local) + "</div>" +
       '<div class="quando">Corrida: ' + esc(dataHoraBR(quandoCorrida)) + " (Brasília)</div>" +
+      "<details><summary>Ver todos os horários</summary>" +
       '<ul class="sessoes">' +
       gp.sessoes.map((sessao) =>
         "<li><strong>" + esc(sessao.nome) + "</strong>: " +
         esc(dataHoraBR(new Date(sessao.quando))) + "</li>").join("") +
-      "</ul></div>";
+      "</ul></details></div>";
   }
   $("lista-calendario").innerHTML = html;
   if (proximaCorrida) {
@@ -892,7 +895,7 @@ function carregarCalendario() {
       '<p class="grande">' + esc(proximaCorrida.gp.gp) + "</p>" +
       "<p>" + esc(proximaCorrida.gp.circuito) + " · " + esc(proximaCorrida.gp.local) + "</p>" +
       "<p>" + esc(dataHoraBR(proximaCorrida.quandoCorrida)) + " (horário de Brasília)</p>" +
-      "<p>Faltam cerca de " + dias + " dias.</p>" +
+      "<p>" + (dias > 0 ? "Faltam cerca de " + dias + (dias > 1 ? " dias." : " dia.") : "<strong>Corrida acontecendo agora.</strong>") + "</p>" +
       (proximaSessao && proximaSessao.sessao.nome !== "Corrida"
         ? "<p>Antes dela: <strong>" + esc(proximaSessao.sessao.nome) + "</strong>, " +
           esc(dataHoraBR(proximaSessao.quando)) + ".</p>"
@@ -1137,22 +1140,27 @@ function atualizarTelemetria() {
     ? '<p class="erro">' + esc(avisoAbertura && d.name_acronym === "BOR" ? avisoAbertura :
       (d.full_name || "Este piloto") + " estava parado ou sem telemetria nos minutos finais. Toque em outro piloto ou num carro do mapa.") + "</p>"
     : "";
-  $("telemetria").innerHTML =
-    aviso +
-    '<p class="tele-nome">' + esc(d.name_acronym || numero) + " · " + esc(d.full_name || "") +
-    (brasileiro ? ' <span class="selo-brasil">BRASIL</span>' : "") + "</p>" +
-    "<p>" + esc(d.team_name || "") + " · telemetria no instante do replay (" +
-    Math.floor(replay.tempo) + "s de " + DURACAO_REPLAY + "s):</p>" +
-    '<div class="tele-grade">' +
+  const caixa = $("telemetria");
+  if (caixa.dataset.piloto !== String(numero)) {
+    caixa.dataset.piloto = String(numero);
+    $("telemetria").innerHTML =
+      aviso +
+      '<p class="tele-nome">' + esc(d.name_acronym || numero) + " · " + esc(d.full_name || "") +
+      (brasileiro ? ' <span class="selo-brasil">BRASIL</span>' : "") + "</p>" +
+      "<p>" + esc(d.team_name || "") + " · telemetria no instante do replay (" +
+      '<span class="tele-tempo"></span>:</p>' +
+      '<div class="tele-grade"></div>' +
+      '<p class="sub">Velocidade nos 2 minutos. A linha amarela marca o instante do replay.</p>' +
+      '<canvas id="grafico-velocidade" width="700" height="180" aria-label="Gráfico da velocidade do piloto escolhido"></canvas>';
+  }
+  caixa.querySelector(".tele-tempo").textContent = Math.floor(replay.tempo) + "s de " + DURACAO_REPLAY + "s";
+  caixa.querySelector(".tele-grade").innerHTML =
     "<div><span>Velocidade</span><strong>" + (atual ? Math.round(atual.speed || 0) : 0) + " km/h</strong></div>" +
     "<div><span>Marcha</span><strong>" + (atual ? (atual.n_gear ?? 0) : 0) + "</strong></div>" +
     "<div><span>Giro</span><strong>" + (atual ? ((atual.rpm || 0) / 1000).toFixed(1).replace(".", ",") : "0,0") + " mil rpm</strong></div>" +
     "<div><span>Acelerador</span><strong>" + (atual ? Math.min(100, Math.round(atual.throttle || 0)) : 0) + "%</strong></div>" +
     '<div><span>Freio</span><strong class="' + (atual && atual.brake ? "freando" : "") + '">' +
-    (atual && atual.brake ? "FREANDO" : "solto") + "</strong></div>" +
-    "</div>" +
-    '<p class="sub">Velocidade nos 2 minutos. A linha amarela marca o instante do replay.</p>' +
-    '<canvas id="grafico-velocidade" width="700" height="180" aria-label="Gráfico da velocidade do piloto escolhido"></canvas>';
+    (atual && atual.brake ? "FREANDO" : "solto") + "</strong></div>";
   desenharGrafico(dados);
 }
 

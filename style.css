@@ -119,3 +119,12 @@ tr.selecionado td { background: rgba(255, 210, 63, 0.30); outline: 2px solid var
 .corrida.brasil { border-color: var(--verde); background: rgba(47, 191, 113, 0.12); }
 .sessoes { margin: 10px 0 4px; padding-left: 22px; color: var(--suave); font-size: 19px; }
 .sessoes strong { color: var(--texto); }
+
+/* Calendário recolhido e tabela em tela estreita (v11) */
+summary { cursor: pointer; padding: 10px 0; font-weight: 700; }
+@media (max-width: 480px) {
+  table { font-size: 17px; }
+  th, td { padding: 10px 4px; overflow-wrap: anywhere; }
+  th { font-size: 13px; }
+  td .selo-brasil { font-size: 12px; padding: 1px 5px; }
+}
