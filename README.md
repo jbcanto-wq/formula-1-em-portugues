@@ -2,6 +2,8 @@
 
 👉 **Abrir o aplicativo: https://jbcanto-wq.github.io/formula-1-em-portugues/**
 
+**[⬇️ Baixar o app Android (APK)](https://github.com/jbcanto-wq/formula-1-em-portugues/releases/latest/download/f1.apk)**
+
 Aplicativo de fã, em português brasileiro e com letra grande, para acompanhar
 a Fórmula 1 sem complicação.
 
