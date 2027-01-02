@@ -9,6 +9,19 @@ android {
         versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1') as int)
         versionName '1.0'
     }
+    // Chave fixa (vinda dos Secrets do GitHub): sem ela, cada build sai com
+    // uma assinatura diferente e o Android não deixa atualizar o app.
+    def chave = System.getenv('F1_KEYSTORE_FILE')
+    if (chave) {
+        signingConfigs {
+            debug {
+                storeFile file(chave)
+                storePassword System.getenv('F1_KEYSTORE_SENHA')
+                keyAlias 'f1'
+                keyPassword System.getenv('F1_KEYSTORE_SENHA')
+            }
+        }
+    }
 }
 // O app usa os mesmos arquivos do site: copiados a cada build.
 tasks.register('copiarSite', Copy) {

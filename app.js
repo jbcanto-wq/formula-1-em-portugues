@@ -763,6 +763,21 @@ function equipesZeradas() {
   return EQUIPES_2027.map((nome) => ({ nome, pontos: 0, vitorias: 0 }));
 }
 
+const CHAVE_PONTOS = "f1-classificacao-" + TEMPORADA;
+let semClassificacao = false; // a fonte falhou e não há cópia guardada
+let classificacaoGuardada = ""; // data da cópia em uso, se houver
+
+function lerCopia() {
+  try { return JSON.parse(localStorage.getItem(CHAVE_PONTOS)); } catch (e) { return null; }
+}
+function guardarCopia() {
+  try {
+    localStorage.setItem(CHAVE_PONTOS, JSON.stringify({ quando: Date.now(), pilotos, equipes }));
+  } catch (e) { /* sem armazenamento: segue sem cópia */ }
+}
+const primeiraCorridaPassou = () => Date.now() >
+  new Date(CALENDARIO_2027[0].sessoes.find((s) => s.nome === "Corrida").quando).getTime() + 150 * 60000;
+
 async function carregarPontos() {
   pilotos = pilotosZerados();
   equipes = equipesZeradas();
@@ -790,8 +805,16 @@ async function carregarPontos() {
         nome: c.Constructor.name, pontos: c.points, vitorias: c.wins,
       }));
     }
+    if (listaP.length && listaE.length) guardarCopia();
   } catch (err) {
-    /* Sem classificação automática ainda: fica a lista zerada de 2027. */
+    const copia = lerCopia();
+    if (copia?.pilotos?.length && copia?.equipes?.length) {
+      ({ pilotos, equipes } = copia);
+      temporadaComecou = true;
+      classificacaoGuardada = new Date(copia.quando).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+    } else if (primeiraCorridaPassou()) {
+      semClassificacao = true;
+    }
   }
   mostrarPilotos();
   if (temporadaComecou && pilotos.length) {
@@ -800,7 +823,9 @@ async function carregarPontos() {
       "<h2>Líder do campeonato " + TEMPORADA + "</h2>" +
       '<p class="grande">' + esc(lider.nome) + "</p>" +
       "<p>" + esc(lider.equipe) + " · " + esc(lider.pontos) + " pontos · " +
-      esc(lider.vitorias) + " vitórias</p>";
+      esc(lider.vitorias) + " vitórias</p>" + avisoCopia();
+  } else if (semClassificacao) {
+    $("lider").innerHTML = "<h2>Líder do campeonato " + TEMPORADA + "</h2>" + AVISO_SEM_CLASSIFICACAO;
   } else {
     $("lider").innerHTML =
       "<h2>Temporada " + TEMPORADA + " ainda não começou</h2>" +
@@ -812,9 +837,16 @@ async function carregarPontos() {
   }
 }
 
+const AVISO_SEM_CLASSIFICACAO =
+  '<p class="erro">Não consegui carregar a classificação agora. Feche e abra o app daqui a pouco.</p>';
+const avisoCopia = () => classificacaoGuardada
+  ? '<p class="sub">Sem conexão com a fonte. Dados guardados em ' + esc(classificacaoGuardada) + ".</p>"
+  : "";
+
 function mostrarPilotos() {
   $("btn-pilotos").classList.add("ativo");
   $("btn-equipes").classList.remove("ativo");
+  if (semClassificacao) { $("tabela-pontos").innerHTML = AVISO_SEM_CLASSIFICACAO; return; }
   let html = "<p class=\"sub\">" + (temporadaComecou
     ? "Classificação de " + TEMPORADA + "."
     : "Pilotos e equipes de " + TEMPORADA + ". A temporada ainda não começou, todo mundo com zero ponto.") + "</p>";
@@ -826,12 +858,13 @@ function mostrarPilotos() {
       "<td>" + esc(d.equipe) + "</td>" +
       "<td><strong>" + esc(d.pontos) + "</strong></td></tr>";
   }
-  $("tabela-pontos").innerHTML = html + "</table>";
+  $("tabela-pontos").innerHTML = avisoCopia() + html + "</table>";
 }
 
 function mostrarEquipes() {
   $("btn-equipes").classList.add("ativo");
   $("btn-pilotos").classList.remove("ativo");
+  if (semClassificacao) { $("tabela-pontos").innerHTML = AVISO_SEM_CLASSIFICACAO; return; }
   let html = "<p class=\"sub\">" + (temporadaComecou
     ? "Equipes de " + TEMPORADA + "."
     : "Equipes de " + TEMPORADA + ". A temporada ainda não começou, todo mundo com zero ponto.") + "</p>";
@@ -844,7 +877,7 @@ function mostrarEquipes() {
       "<td><strong>" + esc(c.pontos) + "</strong></td>" +
       "<td>" + esc(c.vitorias) + "</td></tr>";
   }
-  $("tabela-pontos").innerHTML = html + "</table>";
+  $("tabela-pontos").innerHTML = avisoCopia() + html + "</table>";
 }
 
 $("btn-pilotos").addEventListener("click", mostrarPilotos);
@@ -896,7 +929,7 @@ function carregarCalendario() {
       "<p>" + esc(proximaCorrida.gp.circuito) + " · " + esc(proximaCorrida.gp.local) + "</p>" +
       "<p>" + esc(dataHoraBR(proximaCorrida.quandoCorrida)) + " (horário de Brasília)</p>" +
       "<p>" + (dias > 0 ? "Faltam cerca de " + dias + (dias > 1 ? " dias." : " dia.") : "<strong>Corrida acontecendo agora.</strong>") + "</p>" +
-      (proximaSessao && proximaSessao.sessao.nome !== "Corrida"
+      (proximaSessao && proximaSessao.quando < proximaCorrida.quandoCorrida
         ? "<p>Antes dela: <strong>" + esc(proximaSessao.sessao.nome) + "</strong>, " +
           esc(dataHoraBR(proximaSessao.quando)) + ".</p>"
         : "");
@@ -957,11 +990,11 @@ async function carregarAoVivo() {
 
     await carregarOrdem();
     // Um pedido de telemetria e um de localização, todos os pilotos juntos.
-    await Promise.all([carregarTelemetria(), carregarLocalizacao()]);
-    prepararPista();
+    // Se um falhar, o resto da aba continua de pé.
+    await carregarTelemetriaEMapa();
     const bor = Object.values(pilotosSessao).find((d) => d.name_acronym === "BOR");
     const inicial = bor ? bor.driver_number : ordemNumeros[0];
-    if (bor && pilotoParado(bor.driver_number)) {
+    if (bor && !falhouTelemetria && pilotoParado(bor.driver_number)) {
       avisoAbertura = "Gabriel Bortoleto estava parado nos minutos finais desta sessão. " +
         "A telemetria dele aparece zerada. Toque em outro piloto ou num carro do mapa para ver quem estava andando.";
     }
@@ -982,6 +1015,28 @@ async function carregarAoVivo() {
   } finally {
     carregandoAoVivo = false;
   }
+}
+
+let falhouTelemetria = false;
+
+async function carregarTelemetriaEMapa() {
+  const [tele, local] = await Promise.allSettled([carregarTelemetria(), carregarLocalizacao()]);
+  falhouTelemetria = tele.status === "rejected";
+  if (falhouTelemetria) telemetriaPorPiloto = {};
+  if (local.status === "rejected") localizacaoPorPiloto = {};
+  escalaPista = null;
+  prepararPista();
+  const falhou = falhouTelemetria || local.status === "rejected";
+  $("btn-tentar-dados")?.remove();
+  if (!falhou) return;
+  $("pista-info").insertAdjacentHTML("afterend",
+    '<p id="btn-tentar-dados"><button type="button">Carregar mapa e telemetria de novo</button></p>');
+  $("btn-tentar-dados").addEventListener("click", async (ev) => {
+    ev.target.disabled = true;
+    await carregarTelemetriaEMapa();
+    $("telemetria").dataset.piloto = "";
+    atualizarTelemetria();
+  });
 }
 
 function formatarDiferenca(g, casas) {
@@ -1136,7 +1191,9 @@ function atualizarTelemetria() {
   const atual = pilotoParado(numero) ? null : atualBruto;
   const parado = pilotoParado(numero);
   const brasileiro = ehBrasileiro(d);
-  const aviso = parado
+  const aviso = falhouTelemetria
+    ? '<p class="erro">Não consegui carregar a telemetria agora.</p>'
+    : parado
     ? '<p class="erro">' + esc(avisoAbertura && d.name_acronym === "BOR" ? avisoAbertura :
       (d.full_name || "Este piloto") + " estava parado ou sem telemetria nos minutos finais. Toque em outro piloto ou num carro do mapa.") + "</p>"
     : "";

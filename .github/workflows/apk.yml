@@ -15,7 +15,19 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
+      - name: Preparar a chave de assinatura
+        env:
+          CHAVE: ${{ secrets.F1_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$CHAVE" ]; then
+            echo "$CHAVE" | base64 -d > "$RUNNER_TEMP/f1.jks"
+            echo "F1_KEYSTORE_FILE=$RUNNER_TEMP/f1.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Sem F1_KEYSTORE_BASE64: o APK sai com assinatura temporária."
+          fi
       - run: gradle -p android assembleDebug
+        env:
+          F1_KEYSTORE_SENHA: ${{ secrets.F1_KEYSTORE_SENHA }}
       - run: cp android/app/build/outputs/apk/debug/app-debug.apk f1.apk
       - env:
           GH_TOKEN: ${{ github.token }}

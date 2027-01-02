@@ -23,6 +23,7 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         WebView web = new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);
+        web.getSettings().setDomStorageEnabled(true);
         web.setBackgroundColor(0xFF101418);
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
